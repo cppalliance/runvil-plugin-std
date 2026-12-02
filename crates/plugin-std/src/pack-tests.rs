@@ -71,7 +71,7 @@ fn the_specs_are_the_seven_the_crate_names_in_order() {
 }
 
 #[test]
-fn an_instance_names_each_tool_by_its_segment_with_its_schema_as_json_text() {
+fn an_instance_names_each_tool_by_its_segment_with_its_input_schema() {
     let definitions: Arc<[Definition]> = spec::load().expect("every definition parses").into();
     let pack = StdPack::new(Arc::clone(&definitions));
     assert_eq!(pack.tools.len(), definitions.len());
@@ -82,9 +82,7 @@ fn an_instance_names_each_tool_by_its_segment_with_its_schema_as_json_text() {
             Some(definition.wire_name.as_str())
         );
         assert_eq!(tool.description, definition.description);
-        let parameters: serde_json::Value =
-            serde_json::from_str(&tool.parameters).expect("the schema is JSON text");
-        assert_eq!(parameters, definition.parameters, "{}", tool.name);
+        assert_eq!(tool.input_schema, definition.parameters, "{}", tool.name);
     }
 }
 

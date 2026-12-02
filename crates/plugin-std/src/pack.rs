@@ -52,11 +52,11 @@ impl StdPack {
                 let tool = ToolInfo::new(
                     definition.segment,
                     definition.description.clone(),
-                    definition.parameters.to_string(),
+                    definition.parameters.clone(),
                 )
-                .wire_name(definition.wire_name.clone());
+                .with_wire_name(definition.wire_name.clone());
                 if changes_files(definition.segment) {
-                    tool.changes_files()
+                    tool.with_changes_files(true)
                 } else {
                     tool
                 }
