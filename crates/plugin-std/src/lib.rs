@@ -144,7 +144,7 @@
 //!   through. Grep alone accepts `-n` when it is `true`, because Cursor's
 //!   definition once declared it.
 //! - A tool that changes files is flagged with
-//!   [`ToolInfo::changes_files`](runvil_plugin_sdk::ToolInfo::changes_files),
+//!   [`ToolInfo::with_changes_files`](runvil_plugin_sdk::ToolInfo::with_changes_files),
 //!   and a test holds the flags in place.
 
 mod check;
