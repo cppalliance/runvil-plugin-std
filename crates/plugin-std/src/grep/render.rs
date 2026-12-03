@@ -94,7 +94,6 @@ pub(super) fn render(found: &Found, request: &Request<'_>, limits: &Limits) -> T
             "No matches found. Searched {}.",
             plural(found.searched, "file")
         );
-        let trusted = note.is_none() && skip.is_none();
         let mut extras: Vec<String> = [note, skip].into_iter().flatten().collect();
         extras.push(IGNORE_NOTE.to_owned());
         if request
@@ -105,17 +104,12 @@ pub(super) fn render(found: &Found, request: &Request<'_>, limits: &Limits) -> T
             extras.push(GLOB_HINT.to_owned());
         }
         extras.extend(stopped);
-        let text = assemble(text, &extras);
-        return if trusted {
-            ToolOutput::trusted(text)
-        } else {
-            ToolOutput::untrusted(text)
-        };
+        return ToolOutput::trusted(assemble(text, &extras));
     }
     if found.collected == 0 {
         let extras: Vec<String> = stopped.into_iter().collect();
         let text = format!("No more results at offset={}.", request.offset);
-        return ToolOutput::untrusted(assemble(text, &extras));
+        return ToolOutput::trusted(assemble(text, &extras));
     }
     let body = body(found, request, limits.body_cap);
     let capped = body.cut || found.capped;
@@ -134,7 +128,7 @@ pub(super) fn render(found: &Found, request: &Request<'_>, limits: &Limits) -> T
         stopped.or_else(|| paging_notice(found, request, body.shown, capped, limits))
     };
     let extras: Vec<String> = [note, skip, tail].into_iter().flatten().collect();
-    ToolOutput::untrusted(assemble(text, &extras))
+    ToolOutput::trusted(assemble(text, &extras))
 }
 
 /// `body`, then a blank line and the `extras` on their own lines, when

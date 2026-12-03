@@ -106,10 +106,10 @@ fn walk_listed(
     block_on(walk(&Lister(list), target, ignore, cap))
 }
 
-/// The text of a successful listing, which must be untrusted output.
+/// The text of a successful listing, which must be trusted output.
 fn text_of(result: Result<ToolOutput, ToolError>) -> String {
     let output = result.expect("the listing succeeds");
-    assert!(!output.is_trusted(), "{}", output.text());
+    assert!(output.is_trusted(), "{}", output.text());
     output.text().to_owned()
 }
 

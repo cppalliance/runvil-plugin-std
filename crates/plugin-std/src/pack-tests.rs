@@ -1,13 +1,12 @@
-//! Unit tests for the `std` Pack's stub text, the definitions it builds
-//! from, the arguments it parses, the tool a call's name picks, and the
-//! tools it says change files.
+//! Unit tests for the `std` Pack's definitions, argument parsing, tool
+//! routing, caller-aware error handling, and change flags.
 
 use std::sync::Arc;
 
 use runvil_plugin_sdk::testing::Files;
-use runvil_plugin_sdk::{ToolError, ToolErrorKind, ToolOutput};
+use runvil_plugin_sdk::{Caller, ToolError, ToolErrorKind, ToolOutput};
 
-use super::{INFO, NOT_IMPLEMENTED, StdPack, parse, run};
+use super::{INFO, StdPack, dispatch, parse, run};
 use crate::fake::block_on;
 use crate::spec::{self, Definition};
 
@@ -21,41 +20,6 @@ fn ran(name: &str, arguments: &str, files: &Files) -> Result<ToolOutput, ToolErr
 fn the_pack_is_runvil_std_with_its_one_line_description() {
     assert_eq!(INFO.name, "runvil/std");
     assert_eq!(INFO.description, "Read, write, search, and delete files");
-}
-
-#[test]
-fn the_stub_names_the_tool_in_every_place_the_text_mentions_it() {
-    let text = NOT_IMPLEMENTED.replace("<name>", "Grep");
-    assert_eq!(
-        text.matches("Grep").count(),
-        2,
-        "the text names the tool twice: {text}"
-    );
-    assert!(!text.contains("<name>"), "{text}");
-}
-
-#[test]
-fn the_stub_says_the_implementation_is_missing_and_the_result_is_stable() {
-    let text = NOT_IMPLEMENTED.replace("<name>", "Write");
-    for phrase in [
-        "not implemented in this build",
-        "The implementation is missing",
-        "nothing in this session will change that",
-        "Calling Write again is safe",
-        "this same result every time",
-        "Carry on without it.",
-    ] {
-        assert!(text.contains(phrase), "missing {phrase:?}: {text}");
-    }
-}
-
-#[test]
-fn the_stub_says_what_is_missing_before_it_says_anything_else() {
-    let text = NOT_IMPLEMENTED.replace("<name>", "Read");
-    assert!(
-        text.starts_with("The Read tool is not implemented"),
-        "the first clause says what is missing: {text}"
-    );
 }
 
 #[test]
@@ -128,11 +92,14 @@ fn a_call_goes_to_the_tool_its_name_picks() {
         .file("/p/a.md", "needle\n")
         .file("/p/b.md", "hay\n");
     let read = ran("read", r#"{"path":"/p/a.md"}"#, &files).expect("the file reads");
-    assert_eq!(read.text(), "     1|needle\n");
+    assert_eq!(read.text(), "needle\n");
     let dir = ran("dir", r#"{"target_directory":"/p"}"#, &files).expect("the directory lists");
     assert_eq!(dir.text(), "/p/\n  - a.md\n  - b.md");
     let grep = ran("grep", r#"{"pattern":"needle"}"#, &files).expect("the tree searches");
     assert_eq!(grep.text(), "/p/a.md\n  1:needle");
+    let glob = ran("glob", r#"{"glob_pattern":"*.md"}"#, &files).expect("the tree globs");
+    assert_eq!(glob.text(), "/p/a.md\n/p/b.md");
+    assert!(glob.is_trusted());
     let write =
         ran("write", r#"{"path":"/p/c.md","contents":"x"}"#, &files).expect("the file is written");
     assert_eq!(write.text(), "Wrote 1 byte.");
@@ -148,10 +115,32 @@ fn a_call_goes_to_the_tool_its_name_picks() {
     let rm = ran("rm", r#"{"path":"/p/c.md"}"#, &files).expect("the file is deleted");
     assert_eq!(rm.text(), "Deleted the file.");
     assert!(files.stat("/p/c.md").is_err());
-    let stub =
-        ran("glob", r#"{"glob_pattern":"*.md"}"#, &files).expect("the stub answers its text");
-    assert_eq!(stub.text(), NOT_IMPLEMENTED.replace("<name>", "Glob"));
-    assert!(stub.is_trusted());
+}
+
+#[test]
+fn model_caller_receives_errors_as_trusted_text_and_script_caller_receives_tool_error() {
+    let files = Files::new();
+    let model = block_on(dispatch(
+        spec::all(),
+        Caller::Model,
+        "read",
+        r#"{"path":"/missing.md"}"#,
+        &files,
+    ))
+    .expect("model caller gets plain text");
+    assert!(model.is_trusted());
+    assert_eq!(model.text(), "File not found: /missing.md");
+
+    let script = block_on(dispatch(
+        spec::all(),
+        Caller::Script,
+        "read",
+        r#"{"path":"/missing.md"}"#,
+        &files,
+    ))
+    .expect_err("script caller gets ToolError");
+    assert_eq!(script.kind(), ToolErrorKind::Other);
+    assert_eq!(script.message(), "File not found: /missing.md");
 }
 
 #[test]

@@ -46,7 +46,7 @@ fn a_search_over_a_thousand_files_ends_a_step_at_each_file_operation_and_each_pa
          at the pause after each 32 files"
     );
     let output = result.expect("the search completes with its result");
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
     let rows: Vec<&str> = output.text().lines().collect();
     assert_eq!(
         rows.len(),
@@ -118,7 +118,7 @@ fn abandoning_a_search_at_a_request_or_at_its_first_pause_leaves_the_instance_us
         .call("read", r#"{"path":"/f0000.txt"}"#)
         .expect("the call follows the contract")
         .expect("the files still read after the cancel");
-    assert_eq!(read.text(), "     1|x\n");
+    assert_eq!(read.text(), "x\n");
     let again = pack
         .call("grep", &args())
         .expect("the call follows the contract")

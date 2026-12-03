@@ -185,14 +185,14 @@ fn files_with_matches_and_count_page_by_file() {
 }
 
 #[test]
-fn a_result_with_matches_is_untrusted_output() {
+fn a_result_with_matches_is_trusted_output() {
     let tree = seeded(&[("/a.txt", "needle\n")]);
     let output = grep(&tree, &json!({ "pattern": "needle" })).expect("the search succeeds");
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
 }
 
 #[test]
-fn a_bare_zero_match_result_is_trusted_and_a_past_the_end_one_is_not() {
+fn zero_match_and_past_the_end_results_are_trusted() {
     let tree = seeded(&[("/a.txt", "needle\n")]);
     let none = grep(&tree, &json!({ "pattern": "absent" })).expect("the search succeeds");
     assert!(none.is_trusted());
@@ -205,7 +205,7 @@ fn a_bare_zero_match_result_is_trusted_and_a_past_the_end_one_is_not() {
     let past =
         grep(&tree, &json!({ "pattern": "needle", "offset": 5 })).expect("the search succeeds");
     assert_eq!(past.text(), "No more results at offset=5.");
-    assert!(!past.is_trusted());
+    assert!(past.is_trusted());
 }
 
 #[test]

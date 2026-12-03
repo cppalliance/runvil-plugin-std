@@ -120,10 +120,10 @@ fn the_note_and_the_dots_do_not_count_against_the_cap() {
 }
 
 #[test]
-fn a_truncated_listing_is_a_successful_untrusted_answer() {
+fn a_truncated_listing_is_a_successful_trusted_answer() {
     let files = small();
     let output = list_capped(&files, "/p", &[], 21).expect("a truncated listing succeeds");
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
 }
 
 #[test]

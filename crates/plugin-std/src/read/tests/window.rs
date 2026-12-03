@@ -60,10 +60,10 @@ fn a_one_line_file_has_one_window() {
 }
 
 #[test]
-fn a_whole_file_read_numbers_every_line_and_prints_no_trailer() {
+fn a_whole_file_read_prints_every_line_and_numbers_every_tenth() {
     let files = seeded("/notes.md", numbered_file(3, true).as_bytes());
     let text = text_of(read(&files, &json!({ "path": "/notes.md" })));
-    assert_eq!(text, "     1|line 1\n     2|line 2\n     3|line 3\n");
+    assert_eq!(text, "line 1\nline 2\nline 3\n");
 }
 
 #[test]
@@ -78,21 +78,21 @@ fn a_file_without_a_final_newline_has_the_same_lines() {
 fn a_blank_last_line_counts_as_a_line() {
     let files = seeded("/a.md", b"a\n\n");
     let text = text_of(read(&files, &json!({ "path": "/a.md" })));
-    assert_eq!(text, "     1|a\n     2|\n");
+    assert_eq!(text, "a\n\n");
 }
 
 #[test]
 fn carriage_returns_are_not_part_of_a_line() {
     let files = seeded("/a.md", b"a\r\nb\r\n");
     let text = text_of(read(&files, &json!({ "path": "/a.md" })));
-    assert_eq!(text, "     1|a\n     2|b\n");
+    assert_eq!(text, "a\nb\n");
 }
 
 #[test]
 fn a_lone_carriage_return_inside_a_line_stays_in_the_line() {
     let files = seeded("/a.md", b"first\rNEEDLE\rthird\n");
     let text = text_of(read(&files, &json!({ "path": "/a.md" })));
-    assert_eq!(text, "     1|first\rNEEDLE\rthird\n");
+    assert_eq!(text, "first\rNEEDLE\rthird\n");
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_limit_that_stops_before_the_end_names_the_next_offset() {
     ));
     assert_eq!(
         text,
-        "     4|line 4\n     5|line 5\n     6|line 6\n\
+        "     4|line 4\nline 5\nline 6\n\
          [Showing lines 4-6 of 10. Use offset=7 to continue.]"
     );
 }
@@ -149,7 +149,7 @@ fn an_offset_of_zero_reads_as_the_first_line() {
     ));
     assert_eq!(
         zero,
-        "     1|line 1\n     2|line 2\n[Showing lines 1-2 of 10. Use offset=3 to continue.]"
+        "line 1\nline 2\n[Showing lines 1-2 of 10. Use offset=3 to continue.]"
     );
 }
 

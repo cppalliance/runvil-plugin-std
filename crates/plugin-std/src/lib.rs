@@ -42,10 +42,16 @@
 //!
 //! # This build
 //!
-//! Read is real. It returns a window of a text file's lines, each with a
-//! six-wide line number, and it refuses a directory, a file over 16 MiB,
-//! and binary data. A read that stops early ends with a line that names
-//! the offset to continue from. File text comes back as untrusted output.
+//! All seven tools return trusted output. On `Caller::Model`, domain and
+//! argument errors return as plain trusted text so the model can recover
+//! without tripping a tool-call failure; on `Caller::Script`, they return
+//! a structured [`ToolError`](runvil_plugin_sdk::ToolError).
+//!
+//! Read is real. It returns a window of a text file's lines, with a
+//! six-wide line number on every 10th line (and on the starting line when
+//! `offset` is past line 1), and it refuses a directory, a file over
+//! 16 MiB, and binary data. A read that stops early ends with a line that
+//! names the offset to continue from.
 //!
 //! ListDir is real. It returns a bullet tree of a directory, listed breadth
 //! first, with a trailing `/` on each directory, files and directories in
@@ -54,7 +60,11 @@
 //! it matches at any depth. The tree holds at most 15,000 bytes of lines,
 //! and a listing that reaches that says so. An entry whose name holds a
 //! control character is left out and counted, as Grep does, so no name
-//! can forge a line of the tree. Names come back as untrusted output.
+//! can forge a line of the tree.
+//!
+//! Glob is real. It walks `target_directory` (defaulting to `/`) depth
+//! first in the shared path order, skips `.git`, matches `glob_pattern`,
+//! and stops at 15,000 bytes.
 //!
 //! Grep is real. It searches the files under a path with a Rust regular
 //! expression, in path order, and prints each matching line as `N:text`
@@ -64,14 +74,13 @@
 //! and a binary file, a link, an over-size file, and an entry that cannot
 //! be read are skipped and counted, never a failure. A search ends its
 //! step every 32 files or directories, so a cancel or a stop can drop it
-//! between two steps. File text comes back as untrusted output.
+//! between two steps.
 //!
 //! Write is real. It makes a file, or replaces the whole contents of one,
 //! with one write, and the Host makes each directory on the way to the
 //! file. It reads nothing first, so what was at the path is gone. It
 //! refuses contents over 16 MiB, the most one write takes. Its answer is
-//! the count of bytes written in fixed text, so it comes back as trusted
-//! output.
+//! the count of bytes written in fixed text.
 //!
 //! StrReplace is real. It reads a file as Read does, with the same
 //! refusals of a directory, a special file, and a file over 16 MiB, and
@@ -80,20 +89,14 @@
 //! replace must occur exactly once, unless `replace_all` is set, and a
 //! failure states how many times it occurs. The edit is a read and then a
 //! write, so a change that another task makes to the file between the two
-//! is lost. Its answer is the count of replacements in fixed text, so it
-//! comes back as trusted output.
+//! is lost. Its answer is the count of replacements in fixed text.
 //!
 //! Delete is real. It asks what the path names and then asks for its
 //! removal. It refuses a directory with a sentence, and it fails on a
 //! path where nothing is. The delete is a stat and then a removal, so a
 //! directory with no entries that another task puts at the path between
 //! the two is removed. A link goes as a link, so what it leads to stays.
-//! Its answer is fixed text, so it comes back as trusted output.
-//!
-//! Glob is still a stub: a call with arguments that match the schema
-//! answers [`NOT_IMPLEMENTED`]. For every tool, a call whose arguments do
-//! not match fails with an invalid-arguments
-//! [`ToolError`](runvil_plugin_sdk::ToolError) naming the parameter.
+//! Its answer is fixed text.
 //!
 //! # Where the file access goes
 //!
@@ -151,6 +154,7 @@ mod check;
 mod dir;
 #[cfg(test)]
 mod fake;
+mod glob;
 mod grep;
 mod matcher;
 mod order;
@@ -168,7 +172,6 @@ use std::sync::Arc;
 
 use runvil_plugin_sdk::{Pack, PackInfo, Plugin, Refusal};
 
-pub use crate::pack::NOT_IMPLEMENTED;
 use crate::spec::Definition;
 
 /// The Plugin instance the Host holds while the Plugin is loaded. It

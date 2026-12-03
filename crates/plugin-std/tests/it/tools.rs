@@ -2,28 +2,41 @@
 //! Plugin inserts, the seven tools an instance adds, and what a call
 //! answers over the files of its run.
 
-use plugin_std::{NOT_IMPLEMENTED, Std};
+use plugin_std::Std;
 use runvil_plugin_sdk::testing::{self, Files};
-use runvil_plugin_sdk::{FileError, FileErrorKind, ToolError, ToolErrorKind, ToolOutput};
+use runvil_plugin_sdk::{Caller, FileError, FileErrorKind, ToolError, ToolErrorKind, ToolOutput};
 use serde_json::{Value, json};
 
 /// The name the Plugin inserts its Pack under.
 pub(crate) const PACK: &str = "runvil/std";
 
-/// Calls the tool `name` with `args` over `files`, as the Harness does:
-/// load the Plugin, make one run's instance of the Pack, and run the call
-/// to its end.
-fn call_over(files: Files, name: &str, args: &Value) -> Result<ToolOutput, ToolError> {
+/// Calls the tool `name` with `args` over `files` as `caller`, as the
+/// Harness does: load the Plugin, make one run's instance of the Pack, and
+/// run the call to its end.
+fn call_as(
+    files: Files,
+    caller: Caller,
+    name: &str,
+    args: &Value,
+) -> Result<ToolOutput, ToolError> {
     let loaded = testing::load::<Std>().expect("the Plugin loads");
     let pack = loaded
         .new_pack(PACK)
         .expect("the Pack instance is made")
         .with_files(files);
-    pack.call(name, &args.to_string())
+    pack.start(name, &args.to_string())
+        .with_caller(caller)
+        .run()
         .expect("the call follows the contract")
 }
 
-/// Calls the tool `name` with `args` over a run with no files.
+/// Calls the tool `name` with `args` over `files` as `Caller::Script`.
+fn call_over(files: Files, name: &str, args: &Value) -> Result<ToolOutput, ToolError> {
+    call_as(files, Caller::Script, name, args)
+}
+
+/// Calls the tool `name` with `args` over a run with no files as
+/// `Caller::Script`.
 fn call(name: &str, args: &Value) -> Result<ToolOutput, ToolError> {
     call_over(Files::new(), name, args)
 }
@@ -71,23 +84,36 @@ fn each_run_gets_an_instance_of_its_own_with_the_same_tools() {
 }
 
 #[test]
-fn glob_the_one_stub_answers_the_not_implemented_text_naming_itself() {
-    let output =
-        call("glob", &json!({ "glob_pattern": "**/*.md" })).expect("a matching call succeeds");
-    assert_eq!(output.text(), NOT_IMPLEMENTED.replace("<name>", "Glob"));
+fn glob_matches_files_and_returns_trusted_output() {
+    let files = Files::new()
+        .file("/README.md", "hi")
+        .file("/docs/guide.md", "hi")
+        .file("/src/lib.rs", "fn main() {}");
+    let output = call_over(files, "glob", &json!({ "glob_pattern": "*.md" }))
+        .expect("a matching call succeeds");
+    assert_eq!(output.text(), "/README.md\n/docs/guide.md");
     assert!(output.is_trusted());
 }
 
 #[test]
-fn the_not_implemented_text_says_the_result_never_changes() {
-    let text = NOT_IMPLEMENTED.replace("<name>", "Read");
-    assert!(
-        text.contains("nothing in this session will change that"),
-        "{text}"
+fn model_caller_receives_domain_and_argument_errors_as_trusted_text() {
+    let missing = call_as(
+        Files::new(),
+        Caller::Model,
+        "read",
+        &json!({ "path": "/nope.md" }),
+    )
+    .expect("model caller receives text instead of ToolError");
+    assert!(missing.is_trusted());
+    assert_eq!(missing.text(), "File not found: /nope.md");
+
+    let invalid = call_as(Files::new(), Caller::Model, "read", &json!({ "path": 7 }))
+        .expect("model caller receives invalid-argument text instead of ToolError");
+    assert!(invalid.is_trusted());
+    assert_eq!(
+        invalid.text(),
+        "std_Read: `path` must be a JSON string, and the call passed 7"
     );
-    assert!(text.contains("Calling Read again is safe"), "{text}");
-    assert!(text.contains("this same result every time"), "{text}");
-    assert!(!text.contains('<'), "the name is filled in: {text}");
 }
 
 #[test]
@@ -133,15 +159,15 @@ fn arguments_that_are_not_an_object_fail_as_invalid_arguments() {
 }
 
 #[test]
-fn read_answers_the_numbered_lines_of_a_file_as_untrusted_output() {
+fn read_answers_the_lines_of_a_file_as_trusted_output() {
     let output = call_over(
         Files::new().file("/notes.md", "hello\nworld\n"),
         "read",
         &json!({ "path": "/notes.md" }),
     )
     .expect("the file reads");
-    assert_eq!(output.text(), "     1|hello\n     2|world\n");
-    assert!(!output.is_trusted());
+    assert_eq!(output.text(), "hello\nworld\n");
+    assert!(output.is_trusted());
 }
 
 #[test]
@@ -153,7 +179,7 @@ fn read_answers_file_is_empty_for_a_zero_byte_file() {
     )
     .expect("an empty file reads");
     assert_eq!(output.text(), "File is empty.");
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
 }
 
 #[test]
@@ -178,7 +204,7 @@ fn a_read_the_policy_denies_fails_with_the_policys_own_reason() {
 }
 
 #[test]
-fn list_dir_answers_the_tree_of_a_directory_as_untrusted_output() {
+fn list_dir_answers_the_tree_of_a_directory_as_trusted_output() {
     let files = Files::new()
         .file("/proj/README.md", "hello")
         .file("/proj/src/lib.rs", "fn main() {}")
@@ -189,7 +215,7 @@ fn list_dir_answers_the_tree_of_a_directory_as_untrusted_output() {
         output.text(),
         "/proj/\n  - README.md\n  - src/\n    - lib.rs"
     );
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
 }
 
 #[test]
@@ -228,7 +254,7 @@ fn list_dir_leaves_out_and_counts_a_name_that_holds_a_control_character() {
 }
 
 #[test]
-fn grep_answers_the_matching_lines_of_a_tree_as_untrusted_output() {
+fn grep_answers_the_matching_lines_of_a_tree_as_trusted_output() {
     let files = Files::new()
         .file(
             "/src/a.ts",
@@ -243,7 +269,7 @@ fn grep_answers_the_matching_lines_of_a_tree_as_untrusted_output() {
         "/src/a.ts\n  3:const alpha = 1\n  4-let beta = 2\n  --\n  9:const gamma = 3\n  \
          10-export default gamma\n\n/src/b.ts\n  1:const first = 0"
     );
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
 }
 
 #[test]
@@ -254,7 +280,7 @@ fn grep_of_a_missing_path_fails_with_the_does_not_exist_text() {
 }
 
 #[test]
-fn grep_refuses_an_undeclared_key_by_name_while_the_stub_lets_it_through() {
+fn grep_and_glob_refuse_an_undeclared_key_by_name() {
     let error = call("grep", &json!({ "pattern": "x", "context": 3 }))
         .expect_err("context is not a parameter");
     assert_eq!(error.kind(), ToolErrorKind::InvalidArguments);
@@ -264,7 +290,13 @@ fn grep_refuses_an_undeclared_key_by_name_while_the_stub_lets_it_through() {
             .starts_with("std_Grep: `context` is not a parameter of this tool."),
         "{error}"
     );
-    let stub = call("glob", &json!({ "glob_pattern": "*.md", "extra": 1 }))
-        .expect("a stub ignores an undeclared key");
-    assert_eq!(stub.text(), NOT_IMPLEMENTED.replace("<name>", "Glob"));
+    let glob_error = call("glob", &json!({ "glob_pattern": "*.md", "extra": 1 }))
+        .expect_err("extra is not a parameter");
+    assert_eq!(glob_error.kind(), ToolErrorKind::InvalidArguments);
+    assert!(
+        glob_error
+            .message()
+            .starts_with("std_Glob: `extra` is not a parameter of this tool."),
+        "{glob_error}"
+    );
 }

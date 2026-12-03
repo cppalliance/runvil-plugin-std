@@ -7,7 +7,7 @@
 //! directories share one byte-ordered list, entries named `.git` are
 //! skipped, and a link is listed and never entered. An entry whose name
 //! holds a control character is left out and counted in a note. The
-//! names are untrusted output.
+//! names are trusted output.
 
 mod args;
 mod render;
@@ -64,7 +64,7 @@ async fn list_directory(
     let tree = walk::walk(source, target, &request.ignore, cap)
         .await
         .map_err(|failure| message(refusal(tool, &failure.path, &failure.error)))?;
-    Ok(ToolOutput::untrusted(render::render(&tree)))
+    Ok(ToolOutput::trusted(render::render(&tree)))
 }
 
 /// Decides from the kind of node at `path` whether ListDir goes on: a

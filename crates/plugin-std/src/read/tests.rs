@@ -55,10 +55,10 @@ fn read_capped(
     block_on(super::read_file(files, "Read", &request, cap))
 }
 
-/// The text of a successful read, which must be untrusted output.
+/// The text of a successful read, which must be trusted output.
 fn text_of(result: Result<ToolOutput, ToolError>) -> String {
     let output = result.expect("the read succeeds");
-    assert!(!output.is_trusted(), "{}", output.text());
+    assert!(output.is_trusted(), "{}", output.text());
     output.text().to_owned()
 }
 

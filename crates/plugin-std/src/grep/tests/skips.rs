@@ -69,7 +69,7 @@ fn every_kind_of_skip_is_counted_and_the_clean_match_is_still_found() {
 fn a_zero_match_result_keeps_the_skip_line_and_the_searched_count() {
     let output = grep_over(&messy(), &json!({ "pattern": "absent" }), &small_files())
         .expect("the search succeeds");
-    assert!(!output.is_trusted(), "it names skipped paths");
+    assert!(output.is_trusted());
     assert_eq!(
         output.text(),
         format!(

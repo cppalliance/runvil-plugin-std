@@ -102,7 +102,7 @@ fn a_link_is_read_through_and_a_link_to_a_directory_is_a_directory() {
         .with("/dirlink", Node::Link);
     assert_eq!(
         text_of(read(&source, &json!({ "path": "/filelink" }))),
-        "     1|hello\n"
+        "hello\n"
     );
     assert_eq!(
         failure_of(read(&source, &json!({ "path": "/dirlink" }))),
@@ -131,7 +131,7 @@ fn a_binary_file_is_refused_by_its_content_not_its_name() {
     let text = seeded("/data.bin", b"plain text\n");
     assert_eq!(
         text_of(read(&text, &json!({ "path": "/data.bin" }))),
-        "     1|plain text\n"
+        "plain text\n"
     );
 }
 
@@ -148,9 +148,9 @@ fn a_file_one_byte_over_the_ceiling_is_refused_and_never_truncated() {
 fn a_file_exactly_at_the_ceiling_is_read() {
     let files = seeded("/edge.txt", &vec![b'a'; 16_777_216]);
     let text = text_of(read(&files, &json!({ "path": "/edge.txt" })));
-    assert!(text.starts_with("     1|aaaa"), "the line is numbered");
+    assert!(text.starts_with("aaaa"), "the line is read");
     assert!(
-        text.contains("[Line 1 is 16777216 bytes and is cut after 99992 bytes."),
+        text.contains("[Line 1 is 16777216 bytes and is cut after 99999 bytes."),
         "{}",
         &text[text.len() - 150..]
     );
@@ -196,7 +196,7 @@ fn a_utf8_byte_order_mark_is_not_part_of_the_first_line() {
     let files = seeded("/mark.md", b"\xEF\xBB\xBFhello\n");
     assert_eq!(
         text_of(read(&files, &json!({ "path": "/mark.md" }))),
-        "     1|hello\n"
+        "hello\n"
     );
 }
 
@@ -212,7 +212,7 @@ fn a_utf16_file_is_decoded_and_the_note_names_its_byte_order() {
         let files = seeded(name, &bytes);
         assert_eq!(
             text_of(read(&files, &json!({ "path": name }))),
-            format!("     1|a\n     2|b\n[Note: the file is {order} and was decoded to text.]"),
+            format!("a\nb\n[Note: the file is {order} and was decoded to text.]"),
             "{name}"
         );
     }
@@ -232,7 +232,7 @@ fn an_invalid_byte_is_shown_as_the_replacement_character_with_a_note() {
     let files = seeded("/latin.txt", &[0x61, 0xFF, 0x62, 0x0A]);
     assert_eq!(
         text_of(read(&files, &json!({ "path": "/latin.txt" }))),
-        "     1|a\u{FFFD}b\n\
+        "a\u{FFFD}b\n\
          [Note: 1 invalid UTF-8 sequence in this file were shown as U+FFFD.]"
     );
 }
@@ -242,7 +242,7 @@ fn a_file_that_ends_mid_sequence_counts_one_replacement() {
     let files = seeded("/cut.txt", &[b'a', b'\n', b'b', 0xE2, 0x82]);
     assert_eq!(
         text_of(read(&files, &json!({ "path": "/cut.txt" }))),
-        "     1|a\n     2|b\u{FFFD}\n\
+        "a\nb\u{FFFD}\n\
          [Note: 1 invalid UTF-8 sequence in this file were shown as U+FFFD.]"
     );
 }
@@ -252,14 +252,14 @@ fn the_replacement_note_comes_before_the_trailer() {
     let files = seeded("/two.txt", &[0x61, 0xFF, 0x0A, 0x62, 0x0A]);
     assert_eq!(
         text_of(read(&files, &json!({ "path": "/two.txt", "limit": 1 }))),
-        "     1|a\u{FFFD}\n\
+        "a\u{FFFD}\n\
          [Note: 1 invalid UTF-8 sequence in this file were shown as U+FFFD.]\n\
          [Showing lines 1-1 of 2. Use offset=2 to continue.]"
     );
 }
 
 #[test]
-fn every_successful_read_is_untrusted_output() {
+fn every_successful_read_is_trusted_output() {
     let files = seeded("/a.md", b"one\ntwo\n")
         .file("/empty.md", b"")
         .file("/long.md", "x".repeat(150_000));
@@ -271,10 +271,10 @@ fn every_successful_read_is_untrusted_output() {
         json!({ "path": "/long.md" }),
     ] {
         let output = read(&files, &args).expect("the read succeeds");
-        assert!(!output.is_trusted(), "{args}");
+        assert!(output.is_trusted(), "{args}");
     }
     let capped = read_capped(&files, "/a.md", None, None, 10).expect("a cut read succeeds");
-    assert!(!capped.is_trusted());
+    assert!(capped.is_trusted());
 }
 
 #[test]
