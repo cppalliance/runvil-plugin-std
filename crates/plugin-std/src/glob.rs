@@ -7,7 +7,9 @@
 
 use std::fmt::Write as _;
 
-use runvil_plugin_sdk::{FileError, FileErrorKind, FileType, ToolError, ToolErrorKind, ToolOutput};
+use runvil_plugin_sdk::{
+    FileError, FileErrorKind, FileType, ToolError, ToolErrorKind, ToolOutput, next_step,
+};
 use serde_json::Value;
 
 use crate::check::{make_invalid_pattern_error, refuse_blank, refuse_unknown};
@@ -63,6 +65,25 @@ fn parse<'a>(definition: &Definition, args: &'a Value) -> Result<Request<'a>, To
     Ok(Request { target, matcher })
 }
 
+/// One item on the depth-first traversal stack.
+enum Frame {
+    /// A directory to list and expand in sorted order.
+    Dir {
+        /// The path passed to `Source::list`.
+        list_path: String,
+        /// The normalized absolute virtual path.
+        vpath: String,
+    },
+    /// A non-directory entry ready to match against the glob pattern.
+    File {
+        /// The normalized absolute virtual path.
+        vpath: String,
+    },
+}
+
+/// How many entries to process between cooperative cancellation pauses.
+const PAUSE_EVERY: usize = 32;
+
 /// Walks `request.target` and collects matching file paths up to `cap`
 /// bytes of output.
 async fn glob_files(
@@ -87,52 +108,63 @@ async fn glob_files(
     }
 
     let root_vpath = normalize_root(target);
-    let mut stack = vec![(target.to_owned(), root_vpath)];
+    let mut stack = vec![Frame::Dir {
+        list_path: target.to_owned(),
+        vpath: root_vpath,
+    }];
     let mut matches = Vec::new();
     let mut used = 0usize;
     let mut truncated = false;
+    let mut seen = 0usize;
 
-    while let Some((list_path, vpath)) = stack.pop() {
-        let entries = match source.list(&list_path).await {
-            Ok(entries) => sorted(entries),
-            Err(error) if list_path == target => return Err(failed(error)),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    FileErrorKind::NotFound | FileErrorKind::NotADirectory
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(message(refusal(tool, &list_path, &error))),
-        };
-
-        let mut subdirs = Vec::new();
-        for entry in entries {
-            if entry.name == GIT || has_control(&entry.name) {
-                continue;
-            }
-            let child_list = join_path(&list_path, &entry.name);
-            let child_vpath = join_path(&vpath, &entry.name);
-            if matches!(entry.stat.file_type, FileType::Directory) {
-                subdirs.push((child_list, child_vpath));
-                continue;
-            }
-            if request.matcher.is_match(&child_vpath) {
-                let cost = child_vpath.len() + 1;
-                if used + cost > cap {
-                    truncated = true;
-                    break;
+    while let Some(frame) = stack.pop() {
+        seen += 1;
+        if seen.is_multiple_of(PAUSE_EVERY) {
+            next_step().await;
+        }
+        match frame {
+            Frame::File { vpath } => {
+                if request.matcher.is_match(&vpath) {
+                    let cost = vpath.len() + 1;
+                    if used + cost > cap {
+                        truncated = true;
+                        break;
+                    }
+                    matches.push(vpath);
+                    used += cost;
                 }
-                matches.push(child_vpath);
-                used += cost;
             }
-        }
-        if truncated {
-            break;
-        }
-        for dir in subdirs.into_iter().rev() {
-            stack.push(dir);
+            Frame::Dir { list_path, vpath } => {
+                let entries = match source.list(&list_path).await {
+                    Ok(entries) => sorted(entries),
+                    Err(error) if list_path == target => return Err(failed(error)),
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            FileErrorKind::NotFound | FileErrorKind::NotADirectory
+                        ) =>
+                    {
+                        continue;
+                    }
+                    Err(error) => return Err(message(refusal(tool, &list_path, &error))),
+                };
+
+                for entry in entries.into_iter().rev() {
+                    if entry.name == GIT || has_control(&entry.name) {
+                        continue;
+                    }
+                    let child_list = join_path(&list_path, &entry.name);
+                    let child_vpath = join_path(&vpath, &entry.name);
+                    if matches!(entry.stat.file_type, FileType::Directory) {
+                        stack.push(Frame::Dir {
+                            list_path: child_list,
+                            vpath: child_vpath,
+                        });
+                    } else {
+                        stack.push(Frame::File { vpath: child_vpath });
+                    }
+                }
+            }
         }
     }
 
