@@ -77,6 +77,13 @@ fn refuses_invalid_pattern_and_missing_target_directory() {
 }
 
 #[test]
+fn visits_subdirectories_in_sorted_path_order() {
+    let files = Files::new().file("/a/z.rs", "").file("/b.rs", "");
+    let output = glob(&files, &json!({ "glob_pattern": "*.rs" })).expect("glob succeeds");
+    assert_eq!(output.text(), "/a/z.rs\n/b.rs");
+}
+
+#[test]
 fn truncates_when_output_exceeds_cap() {
     let files = Files::new()
         .file("/a.rs", "")
