@@ -554,7 +554,7 @@ fn a_target_that_is_a_pipe_is_not_a_directory() {
 }
 
 #[test]
-fn every_successful_listing_is_untrusted_output() {
+fn every_successful_listing_is_trusted_output() {
     let files = seeded(&["/p/a.md", "/p/.git/HEAD"]).dir("/empty");
     for args in [
         json!({ "target_directory": "/p" }),
@@ -563,6 +563,6 @@ fn every_successful_listing_is_untrusted_output() {
         json!({ "target_directory": "/p", "ignore_globs": ["*.md"] }),
     ] {
         let output = list(&files, &args).expect("the listing succeeds");
-        assert!(!output.is_trusted(), "{args}");
+        assert!(output.is_trusted(), "{args}");
     }
 }

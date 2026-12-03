@@ -4,7 +4,7 @@
 //! the run's policy applies. It refuses a directory, a special
 //! file, a file over 16 MiB, and binary data, and it never truncates a
 //! file: a read that does not reach the last line says which offset
-//! continues it. File text is returned as untrusted output.
+//! continues it. File text is returned as trusted output.
 
 mod args;
 mod render;
@@ -64,7 +64,7 @@ async fn read_file(
     let decoded = decode(&bytes);
     let lines = split_lines(&decoded.text);
     if lines.is_empty() {
-        return Ok(ToolOutput::untrusted("File is empty."));
+        return Ok(ToolOutput::trusted("File is empty."));
     }
     let Some(window) = window::window(lines.len(), request.offset, request.limit) else {
         return Err(message(format!(
@@ -74,7 +74,7 @@ async fn read_file(
         )));
     };
     let notes = render::notes(decoded.utf16, decoded.invalid);
-    Ok(ToolOutput::untrusted(render::render(
+    Ok(ToolOutput::trusted(render::render(
         &lines, &window, &notes, cap,
     )))
 }

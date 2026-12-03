@@ -5,13 +5,13 @@
 
 use plugin_std::Std;
 use runvil_plugin_sdk::testing::{self, Files};
-use runvil_plugin_sdk::{FileError, FileErrorKind, ToolError, ToolErrorKind, ToolOutput};
+use runvil_plugin_sdk::{Caller, FileError, FileErrorKind, ToolError, ToolErrorKind, ToolOutput};
 use serde_json::{Value, json};
 
 use crate::tools::PACK;
 
-/// Calls the tool `name` with `args` over `files`, and returns what the
-/// call answered beside the files as the call left them.
+/// Calls the tool `name` with `args` over `files` as `Caller::Script`, and
+/// returns what the call answered beside the files as the call left them.
 fn change(files: Files, name: &str, args: &Value) -> (Result<ToolOutput, ToolError>, Files) {
     let loaded = testing::load::<Std>().expect("the Plugin loads");
     let pack = loaded
@@ -19,7 +19,9 @@ fn change(files: Files, name: &str, args: &Value) -> (Result<ToolOutput, ToolErr
         .expect("the Pack instance is made")
         .with_files(files);
     let result = pack
-        .call(name, &args.to_string())
+        .start(name, &args.to_string())
+        .with_caller(Caller::Script)
+        .run()
         .expect("the call follows the contract");
     (result, pack.files().clone())
 }
@@ -160,7 +162,7 @@ fn a_later_call_of_the_run_reads_what_a_write_left() {
         .call("read", r#"{"path":"/notes/a.md"}"#)
         .expect("the call follows the contract")
         .expect("the file reads");
-    assert_eq!(read.text(), "     1|one\n     2|two\n");
+    assert_eq!(read.text(), "one\ntwo\n");
 }
 
 #[test]
@@ -398,11 +400,8 @@ fn the_calls_of_one_run_write_edit_read_and_delete_one_file_in_turn() {
         ),
         "Made 1 replacement."
     );
-    assert_eq!(
-        answer("read", json!({ "path": path })),
-        "     1|one\n     2|2\n"
-    );
+    assert_eq!(answer("read", json!({ "path": path })), "one\n2\n");
     assert_eq!(answer("rm", json!({ "path": path })), "Deleted the file.");
-    let gone = call("read", json!({ "path": path })).expect_err("the file is gone");
-    assert_eq!(gone.message(), "File not found: /notes/a.md");
+    let gone = answer("read", json!({ "path": path }));
+    assert_eq!(gone, "File not found: /notes/a.md");
 }

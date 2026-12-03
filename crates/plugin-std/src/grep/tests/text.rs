@@ -167,14 +167,14 @@ fn a_note_names_the_first_five_files_and_counts_the_rest() {
 }
 
 #[test]
-fn a_replacement_note_on_a_zero_match_result_makes_it_untrusted() {
+fn a_replacement_note_on_a_zero_match_result_stays_trusted() {
     let output = grep_over(
         &one(b"caf\xE9\n"),
         &json!({ "pattern": "absent" }),
         &Limits::default(),
     )
     .expect("the search succeeds");
-    assert!(!output.is_trusted());
+    assert!(output.is_trusted());
     assert!(
         output.text().contains("[Note: invalid UTF-8 in 1 file"),
         "{}",

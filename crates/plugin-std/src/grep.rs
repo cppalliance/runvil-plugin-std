@@ -9,7 +9,7 @@
 //! and every call runs from the start, so a call with an `offset` pages
 //! through the same result. An entry below the path the call names that
 //! cannot be searched is skipped and counted, never a failure. The text
-//! of the files is returned as untrusted output.
+//! of the files is returned as trusted output.
 
 mod args;
 mod collect;

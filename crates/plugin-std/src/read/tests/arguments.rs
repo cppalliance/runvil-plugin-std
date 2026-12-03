@@ -203,7 +203,7 @@ fn a_null_offset_and_a_null_limit_read_as_absent() {
         &json!({ "path": "/a.md", "offset": null, "limit": null }),
     ));
     assert_eq!(plain, nulls);
-    assert_eq!(plain, "     1|one\n     2|two\n");
+    assert_eq!(plain, "one\ntwo\n");
 }
 
 #[test]

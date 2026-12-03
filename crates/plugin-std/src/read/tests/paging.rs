@@ -27,10 +27,16 @@ fn rebuild(file: &str, total: usize, cap: usize, limit: Option<usize>) -> Vec<St
             shown.pop();
         }
         assert!(!shown.is_empty(), "a page is never empty: {text}");
+        let page_start = rebuilt.len() + 1;
         for line in shown {
             let number = rebuilt.len() + 1;
-            let (prefix, content) = line.split_at(7);
-            assert_eq!(prefix, format!("{number:>6}|"), "page {pages}");
+            let content = if number.is_multiple_of(10) || (page_start > 1 && number == page_start) {
+                let expected_prefix = format!("{number:>6}|");
+                line.strip_prefix(&expected_prefix)
+                    .unwrap_or_else(|| panic!("page {pages} line {number}: {line}"))
+            } else {
+                line
+            };
             rebuilt.push(content.to_owned());
         }
         let Some(trailer) = trailer else {

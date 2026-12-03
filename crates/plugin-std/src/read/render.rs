@@ -1,25 +1,32 @@
 //! The render: turns a window of lines into the text Read answers with.
 //!
-//! Each line prints as `{number:>6}|{text}`: a six-wide right-aligned
-//! number, a pipe, and no space. The number is always on and widens past
-//! six digits, and it is not part of the line. The numbered lines are
-//! followed by the notes and then the trailer, each on its own line, with
-//! no newline after the last one.
+//! Every 10th line (plus the starting line when `offset` is past line 1)
+//! prints as `{number:>6}|{text}`: a six-wide right-aligned number, a
+//! pipe, and no space. The number widens past six digits, and it is not
+//! part of the line. Lines between markers print their text with no
+//! prefix. The lines are followed by the notes and then the trailer, each
+//! on its own line, with no newline after the last one.
 
 use crate::check::plural;
 use crate::text::clip_to_boundary;
 
 use super::window::Window;
 
-/// The numbered prefix of line `number`.
-fn prefix(number: usize) -> String {
-    format!("{number:>6}|")
+/// The numbered prefix of line `number` in a window starting at
+/// `window_first`: present on every 10th line and on the first line when
+/// the window starts past line 1, empty otherwise.
+fn line_prefix(number: usize, window_first: usize) -> String {
+    if number.is_multiple_of(10) || (window_first > 1 && number == window_first) {
+        format!("{number:>6}|")
+    } else {
+        String::new()
+    }
 }
 
 /// The text of the `window` over `lines`, with `notes` and a trailer when
 /// the read stops early.
 ///
-/// The numbered lines hold at most `cap` bytes, counting each prefix, the
+/// The rendered lines hold at most `cap` bytes, counting each prefix, the
 /// text, and its newline, and not the notes or the trailer. A line that
 /// would pass the cap is left out, and the trailer names the offset that
 /// continues. When the window's first line alone passes the cap, it is
@@ -36,7 +43,7 @@ pub(super) fn render(lines: &[&str], window: &Window, notes: &[String], cap: usi
         let Some(text) = lines.get(number - 1) else {
             break;
         };
-        let prefix = prefix(number);
+        let prefix = line_prefix(number, window.first);
         let cost = prefix.len() + text.len() + 1;
         if used + cost > cap {
             break;
@@ -80,7 +87,7 @@ pub(super) fn render(lines: &[&str], window: &Window, notes: &[String], cap: usi
 /// cut.
 fn cut_first_line(lines: &[&str], number: usize, cap: usize, body: &mut String) -> String {
     let text = lines.get(number - 1).copied().unwrap_or_default();
-    let prefix = prefix(number);
+    let prefix = line_prefix(number, number);
     let allowance = cap.saturating_sub(prefix.len() + 1);
     let kept = clip_to_boundary(text, 0, allowance);
     body.push_str(&prefix);
