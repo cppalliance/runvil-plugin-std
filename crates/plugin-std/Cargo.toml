@@ -21,6 +21,8 @@ serde.workspace = true
 serde_json.workspace = true
 # Grep compiles its pattern with Rust regex syntax.
 regex.workspace = true
+# Read converts PDF files to Markdown.
+pdfmd.workspace = true
 
 [dev-dependencies]
 # `testing`, the fake Host, and its `Files` tree, which lends the tools a

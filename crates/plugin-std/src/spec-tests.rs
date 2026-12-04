@@ -310,7 +310,7 @@ fn the_read_schema_takes_integers_for_offset_and_limit() {
 fn no_definition_names_behavior_this_build_does_not_have() {
     for definition in all() {
         let text = format!("{} {}", definition.description, definition.parameters);
-        for absent in ["PDF", "Shell tool", "Cursor workspace"] {
+        for absent in ["Shell tool", "Cursor workspace"] {
             assert!(
                 !text.contains(absent),
                 "the {} tool mentions {absent}: {text}",

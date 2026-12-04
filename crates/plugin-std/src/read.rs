@@ -8,6 +8,7 @@
 //! `limit`. File text is returned as trusted output.
 
 mod args;
+mod pdf;
 mod render;
 mod window;
 
@@ -88,6 +89,10 @@ async fn read_file(
     }
     if bytes.is_empty() {
         return Ok(ToolOutput::trusted("File is empty."));
+    }
+    if pdf::is_pdf_path(path) {
+        let markdown = pdf::extract(path, &bytes).map_err(message)?;
+        return render_text(path, &markdown, bytes.len(), &[], request, cap).map_err(message);
     }
     if sniff_binary(&bytes) {
         return Err(message(format!(

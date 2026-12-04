@@ -5,6 +5,7 @@
 mod arguments;
 mod failures;
 mod paging;
+mod pdf;
 mod render;
 mod window;
 
