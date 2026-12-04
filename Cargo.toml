@@ -16,6 +16,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Grep compiles its pattern with Rust regex syntax.
 regex = "1"
+# Read converts PDF files to Markdown without native libraries or a thread pool.
+pdfmd = "0.4"
 # Parses this workspace's sources for the type-size check; `full` is the
 # feature that parses items.
 syn = { version = "3", features = ["full"] }
