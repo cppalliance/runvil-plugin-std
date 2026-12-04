@@ -403,5 +403,5 @@ fn the_calls_of_one_run_write_edit_read_and_delete_one_file_in_turn() {
     assert_eq!(answer("read", json!({ "path": path })), "one\n2\n");
     assert_eq!(answer("rm", json!({ "path": path })), "Deleted the file.");
     let gone = answer("read", json!({ "path": path }));
-    assert_eq!(gone, "File not found: /notes/a.md");
+    assert_eq!(gone, "Error: File not found");
 }

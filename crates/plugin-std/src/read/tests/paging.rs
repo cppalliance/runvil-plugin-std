@@ -1,101 +1,85 @@
-//! Paging: following each `Use offset=N` trailer until the read ends must
-//! rebuild the file exactly, whatever the cap and the limit.
+//! Paging: stepping through a file with `offset` and `limit` under the raw
+//! character cap rebuilds the file exactly, and oversized slices are refused.
 
 use super::{numbered_file, read_capped, seeded, text_of};
-use crate::read::BYTE_CAP;
+use crate::read::CHAR_CAP;
 
-/// Reads `/file.txt` page by page under `cap` and `limit`, following each
-/// trailer's offset, and returns the text of every line it printed.
-fn rebuild(file: &str, total: usize, cap: usize, limit: Option<usize>) -> Vec<String> {
+/// Reads `/file.txt` in fixed `limit`-line slices and returns every line
+/// stripped of multiple-of-10 prefixes and omitted-line markers.
+fn rebuild_with_limit(file: &str, total: usize, cap: usize, limit: usize) -> Vec<String> {
     let files = seeded("/file.txt", file.as_bytes());
-    let mut rebuilt: Vec<String> = Vec::new();
-    let mut offset: Option<i64> = None;
-    let mut pages = 0usize;
-    loop {
-        pages += 1;
-        assert!(pages <= total + 1, "paging does not advance");
-        let text = text_of(read_capped(&files, "/file.txt", offset, limit, cap));
+    let mut rebuilt = Vec::new();
+    let mut offset = 1i64;
+    while rebuilt.len() < total {
+        let text = text_of(read_capped(
+            &files,
+            "/file.txt",
+            Some(offset),
+            Some(limit),
+            cap,
+        ));
         let mut shown: Vec<&str> = text.split('\n').collect();
-        if shown.last() == Some(&"") {
-            shown.pop();
+        if offset > 1 {
+            let top = shown.remove(0);
+            assert!(
+                top.starts_with("... ") && top.ends_with(" not shown ..."),
+                "{top}"
+            );
         }
-        let trailer = shown
-            .last()
-            .copied()
-            .filter(|line| line.starts_with("[Showing lines "));
-        if trailer.is_some() {
-            shown.pop();
+        let expected_end = (rebuilt.len() + limit).min(total);
+        if expected_end < total {
+            let bottom = shown.pop().expect("bottom marker exists");
+            assert!(
+                bottom.starts_with("... ") && bottom.ends_with(" not shown ..."),
+                "{bottom}"
+            );
         }
-        assert!(!shown.is_empty(), "a page is never empty: {text}");
-        let page_start = rebuilt.len() + 1;
         for line in shown {
             let number = rebuilt.len() + 1;
-            let content = if number.is_multiple_of(10) || (page_start > 1 && number == page_start) {
+            let content = if number.is_multiple_of(10) {
                 let expected_prefix = format!("{number:>6}|");
                 line.strip_prefix(&expected_prefix)
-                    .unwrap_or_else(|| panic!("page {pages} line {number}: {line}"))
+                    .unwrap_or_else(|| panic!("line {number}: {line}"))
             } else {
                 line
             };
             rebuilt.push(content.to_owned());
         }
-        let Some(trailer) = trailer else {
-            break;
-        };
-        let next: i64 = trailer
-            .split("offset=")
-            .nth(1)
-            .and_then(|rest| rest.split(' ').next())
-            .and_then(|digits| digits.parse().ok())
-            .unwrap_or_else(|| panic!("the trailer names an offset: {trailer}"));
-        assert_eq!(
-            usize::try_from(next).expect("the offset is positive"),
-            rebuilt.len() + 1,
-            "the trailer continues where the page stopped"
-        );
-        offset = Some(next);
+        offset = i64::try_from(rebuilt.len() + 1).expect("offset fits in i64");
     }
-    assert_eq!(rebuilt.len(), total, "the pages cover the file");
+    assert_eq!(rebuilt.len(), total);
     rebuilt
 }
 
 #[test]
-fn following_the_trailers_rebuilds_the_file_under_every_cap_and_limit() {
-    for total in [1, 2, 5, 37, 2_000, 2_001] {
+fn stepping_with_offset_and_limit_rebuilds_the_file_exactly() {
+    for count in [1, 2, 10, 37] {
         for final_newline in [true, false] {
-            let file = numbered_file(total, final_newline);
-            let expected: Vec<String> = (1..=total).map(|n| format!("line {n}")).collect();
-            for cap in [BYTE_CAP, 300, 90] {
-                for limit in [None, Some(50), Some(7)] {
-                    let rebuilt = rebuild(&file, total, cap, limit);
-                    assert_eq!(
-                        rebuilt, expected,
-                        "{total} lines, final newline {final_newline}, cap {cap}, limit {limit:?}"
-                    );
-                }
+            let file = numbered_file(count, final_newline);
+            let mut expected: Vec<String> = (1..=count).map(|n| format!("line {n}")).collect();
+            if final_newline {
+                expected.push(String::new());
+            }
+            for limit in [1, 5, 13, 50] {
+                let rebuilt = rebuild_with_limit(&file, expected.len(), CHAR_CAP, limit);
+                assert_eq!(
+                    rebuilt, expected,
+                    "{count} lines, final newline {final_newline}, limit {limit}"
+                );
             }
         }
     }
 }
 
 #[test]
-fn a_small_cap_makes_more_pages_than_a_large_one() {
-    let file = numbered_file(37, true);
-    let pages = |cap: usize| {
-        let files = seeded("/file.txt", file.as_bytes());
-        let mut count = 0;
-        let mut offset: Option<i64> = None;
-        loop {
-            count += 1;
-            let text = text_of(read_capped(&files, "/file.txt", offset, None, cap));
-            let Some(rest) = text.rsplit_once("offset=") else {
-                return count;
-            };
-            let digits = rest.1.trim_end_matches(" to continue.]");
-            offset = Some(digits.parse().expect("the offset is a number"));
-        }
-    };
-    assert_eq!(pages(BYTE_CAP), 1);
-    assert!(pages(90) > pages(300));
-    assert!(pages(300) > 1);
+fn an_oversized_window_is_refused_while_a_smaller_slice_succeeds() {
+    let file = numbered_file(20, true);
+    let files = seeded("/file.txt", file.as_bytes());
+    let refused = text_of(read_capped(&files, "/file.txt", None, None, 50));
+    assert!(
+        refused
+            .starts_with("Requested content exceeds maximum allowed characters (50 characters).")
+    );
+    let slice = text_of(read_capped(&files, "/file.txt", Some(1), Some(3), 50));
+    assert_eq!(slice, "line 1\nline 2\nline 3\n... 18 lines not shown ...");
 }

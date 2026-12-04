@@ -1,109 +1,66 @@
 //! The render: turns a window of lines into the text Read answers with.
 //!
-//! Every 10th line (plus the starting line when `offset` is past line 1)
-//! prints as `{number:>6}|{text}`: a six-wide right-aligned number, a
-//! pipe, and no space. The number widens past six digits, and it is not
-//! part of the line. Lines between markers print their text with no
-//! prefix. The lines are followed by the notes and then the trailer, each
-//! on its own line, with no newline after the last one.
+//! Every 10th line prints as `{number:>6}|{text}`: a six-wide right-aligned
+//! number, a pipe, and no space. The number widens past six digits, and it
+//! is not part of the line. Lines between multiples of 10 print their text
+//! with no prefix. When lines before or after the window are omitted, a
+//! `... N line(s) not shown ...` marker sits above or below the lines.
+
+use std::fmt::Write as _;
 
 use crate::check::plural;
-use crate::text::clip_to_boundary;
 
 use super::window::Window;
 
-/// The numbered prefix of line `number` in a window starting at
-/// `window_first`: present on every 10th line and on the first line when
-/// the window starts past line 1, empty otherwise.
-fn line_prefix(number: usize, window_first: usize) -> String {
-    if number.is_multiple_of(10) || (window_first > 1 && number == window_first) {
+/// The numbered prefix of line `number`: present on every 10th line and
+/// empty otherwise.
+fn line_prefix(number: usize) -> String {
+    if number.is_multiple_of(10) {
         format!("{number:>6}|")
     } else {
         String::new()
     }
 }
 
-/// The text of the `window` over `lines`, with `notes` and a trailer when
-/// the read stops early.
-///
-/// The rendered lines hold at most `cap` bytes, counting each prefix, the
-/// text, and its newline, and not the notes or the trailer. A line that
-/// would pass the cap is left out, and the trailer names the offset that
-/// continues. When the window's first line alone passes the cap, it is
-/// cut to fit and printed alone, and the trailer says so: this is the only
-/// cut inside a line. A read that reaches the last line prints no trailer.
+/// The text of `window` over `lines`, with `... N line(s) not shown ...`
+/// markers when lines before or after the window are omitted, and any
+/// decoding `notes` appended at the end.
 ///
 /// `window` lies inside `lines`.
-pub(super) fn render(lines: &[&str], window: &Window, notes: &[String], cap: usize) -> String {
+pub(super) fn render(lines: &[&str], window: &Window, notes: &[String]) -> String {
     let total = lines.len();
     let mut body = String::new();
-    let mut used = 0usize;
-    let mut shown = 0usize;
+    if window.first > 1 {
+        let _ = writeln!(
+            body,
+            "... {} not shown ...",
+            plural(window.first - 1, "line")
+        );
+    }
     for number in window.first..=window.last {
         let Some(text) = lines.get(number - 1) else {
             break;
         };
-        let prefix = line_prefix(number, window.first);
-        let cost = prefix.len() + text.len() + 1;
-        if used + cost > cap {
-            break;
+        if number > window.first {
+            body.push('\n');
         }
-        body.push_str(&prefix);
+        body.push_str(&line_prefix(number));
         body.push_str(text);
-        body.push('\n');
-        used += cost;
-        shown = number;
     }
-    let trailer = if shown == 0 {
-        Some(cut_first_line(lines, window.first, cap, &mut body))
-    } else if shown < window.last {
-        Some(format!(
-            "[Showing lines {first}-{shown} of {total} ({cap}-byte limit). \
-             Use offset={next} to continue.]",
-            first = window.first,
-            next = shown + 1,
-        ))
-    } else if window.last < total {
-        Some(format!(
-            "[Showing lines {first}-{last} of {total}. Use offset={next} to continue.]",
-            first = window.first,
-            last = window.last,
-            next = window.last + 1,
-        ))
-    } else {
-        None
-    };
-    let tail: Vec<&str> = notes
-        .iter()
-        .map(String::as_str)
-        .chain(trailer.as_deref())
-        .collect();
-    body.push_str(&tail.join("\n"));
+    if window.last < total {
+        let _ = write!(
+            body,
+            "\n... {} not shown ...",
+            plural(total - window.last, "line")
+        );
+    }
+    if !notes.is_empty() {
+        if !body.is_empty() && !body.ends_with('\n') {
+            body.push('\n');
+        }
+        body.push_str(&notes.join("\n"));
+    }
     body
-}
-
-/// Prints the first line of the window, number `number`, cut to fit
-/// `cap` bytes, into `body`, and returns the trailer that says it was
-/// cut.
-fn cut_first_line(lines: &[&str], number: usize, cap: usize, body: &mut String) -> String {
-    let text = lines.get(number - 1).copied().unwrap_or_default();
-    let prefix = line_prefix(number, number);
-    let allowance = cap.saturating_sub(prefix.len() + 1);
-    let kept = clip_to_boundary(text, 0, allowance);
-    body.push_str(&prefix);
-    body.push_str(kept);
-    body.push('\n');
-    let next = if number < lines.len() {
-        format!(" Use offset={} to continue.", number + 1)
-    } else {
-        String::new()
-    };
-    format!(
-        "[Line {number} is {bytes} bytes and is cut after {cut} bytes. \
-         No parameter reads the rest of a line.{next}]",
-        bytes = text.len(),
-        cut = kept.len(),
-    )
 }
 
 /// The notes for a file that was decoded, in the order they print: the

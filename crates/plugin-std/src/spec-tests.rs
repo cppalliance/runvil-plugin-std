@@ -133,7 +133,7 @@ fn the_read_description_holds_the_limits_the_code_uses_and_no_unfilled_placehold
         !text.contains("2000 characters"),
         "the 2000-character line is gone: {text}"
     );
-    for placeholder in ["{byte_cap}", "{file_ceiling}"] {
+    for placeholder in ["{char_cap}", "{file_ceiling}"] {
         assert!(
             !text.contains(placeholder),
             "{placeholder} is filled in: {text}"

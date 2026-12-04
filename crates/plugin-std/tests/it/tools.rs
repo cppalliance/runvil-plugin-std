@@ -105,7 +105,7 @@ fn model_caller_receives_domain_and_argument_errors_as_trusted_text() {
     )
     .expect("model caller receives text instead of ToolError");
     assert!(missing.is_trusted());
-    assert_eq!(missing.text(), "File not found: /nope.md");
+    assert_eq!(missing.text(), "Error: File not found");
 
     let invalid = call_as(Files::new(), Caller::Model, "read", &json!({ "path": 7 }))
         .expect("model caller receives invalid-argument text instead of ToolError");
@@ -185,7 +185,7 @@ fn read_answers_file_is_empty_for_a_zero_byte_file() {
 #[test]
 fn read_of_a_missing_path_fails_with_the_not_found_text() {
     let error = call("read", &json!({ "path": "/nope.md" })).expect_err("the file is missing");
-    assert_eq!(error.message(), "File not found: /nope.md");
+    assert_eq!(error.message(), "Error: File not found");
     assert_eq!(error.kind(), ToolErrorKind::Other);
 }
 

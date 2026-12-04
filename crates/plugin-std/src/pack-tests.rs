@@ -129,7 +129,7 @@ fn model_caller_receives_errors_as_trusted_text_and_script_caller_receives_tool_
     ))
     .expect("model caller gets plain text");
     assert!(model.is_trusted());
-    assert_eq!(model.text(), "File not found: /missing.md");
+    assert_eq!(model.text(), "Error: File not found");
 
     let script = block_on(dispatch(
         spec::all(),
@@ -140,7 +140,7 @@ fn model_caller_receives_errors_as_trusted_text_and_script_caller_receives_tool_
     ))
     .expect_err("script caller gets ToolError");
     assert_eq!(script.kind(), ToolErrorKind::Other);
-    assert_eq!(script.message(), "File not found: /missing.md");
+    assert_eq!(script.message(), "Error: File not found");
 }
 
 #[test]
