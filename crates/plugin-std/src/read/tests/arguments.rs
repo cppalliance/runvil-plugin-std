@@ -17,13 +17,13 @@ fn refused(args: &Value) -> (ToolErrorKind, String) {
 }
 
 #[test]
-fn a_limit_below_one_is_refused_with_the_value_as_given() {
-    for (limit, passed) in [(json!(0), "0"), (json!(-3), "-3")] {
+fn a_limit_below_one_is_refused_with_cursors_message() {
+    for limit in [json!(0), json!(-3)] {
         let (kind, message) = refused(&json!({ "path": "/a.md", "limit": limit }));
         assert_eq!(kind, ToolErrorKind::InvalidArguments);
         assert_eq!(
             message,
-            format!("std_Read: `limit` must be at least 1, and the call passed {passed}")
+            "Error: Invalid arguments:\nlimit: Limit must be >= 1."
         );
     }
 }
@@ -121,12 +121,12 @@ fn a_whole_number_float_past_the_64_bit_range_is_refused() {
 }
 
 #[test]
-fn a_float_limit_below_one_is_refused_with_the_value_as_given() {
+fn a_float_limit_below_one_is_refused_with_cursors_message() {
     let (kind, message) = refused(&json!({ "path": "/a.md", "limit": 0.0 }));
     assert_eq!(kind, ToolErrorKind::InvalidArguments);
     assert_eq!(
         message,
-        "std_Read: `limit` must be at least 1, and the call passed 0.0"
+        "Error: Invalid arguments:\nlimit: Limit must be >= 1."
     );
 }
 
@@ -143,15 +143,10 @@ fn an_undeclared_key_is_refused_naming_it_and_the_parameters() {
 
 #[test]
 fn a_blank_path_is_refused_before_any_io() {
-    for (blank, shown) in [("", ""), ("   ", "   ")] {
+    for blank in ["", "   "] {
         let (kind, message) = refused(&json!({ "path": blank }));
         assert_eq!(kind, ToolErrorKind::InvalidArguments);
-        assert_eq!(
-            message,
-            format!(
-                "std_Read: `path` is empty or only whitespace, and the call passed \"{shown}\""
-            )
-        );
+        assert_eq!(message, "Error: path is empty or only whitespace");
     }
 }
 
@@ -174,24 +169,24 @@ fn the_unknown_key_is_refused_before_the_blank_path() {
 #[test]
 fn the_blank_path_is_refused_before_the_limit() {
     let (_, message) = refused(&json!({ "path": "", "limit": 0 }));
-    assert!(
-        message.contains("`path` is empty or only whitespace"),
-        "{message}"
-    );
+    assert_eq!(message, "Error: path is empty or only whitespace");
 }
 
 #[test]
 fn the_limit_is_refused_before_the_file_is_looked_up() {
     let (kind, message) = refused(&json!({ "path": "/missing.md", "limit": 0 }));
     assert_eq!(kind, ToolErrorKind::InvalidArguments);
-    assert!(message.contains("`limit` must be at least 1"), "{message}");
+    assert_eq!(
+        message,
+        "Error: Invalid arguments:\nlimit: Limit must be >= 1."
+    );
 }
 
 #[test]
 fn a_missing_file_is_a_plain_message_and_not_an_invalid_arguments_error() {
     let (kind, message) = refused(&json!({ "path": "/missing.md" }));
     assert_ne!(kind, ToolErrorKind::InvalidArguments);
-    assert_eq!(message, "File not found: /missing.md");
+    assert_eq!(message, "Error: File not found");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! What Read says when it cannot read, and how it treats the files it can:
-//! encodings, binary data, empty files, and the size ceiling.
+//! encodings, binary data, blocked binary extensions, empty files, and the
+//! size ceiling.
 
 use runvil_plugin_sdk::testing::Files;
 use runvil_plugin_sdk::{FileError, FileErrorKind, FileType};
@@ -7,32 +8,32 @@ use serde_json::json;
 
 use super::{failure_of, read, read_capped, seeded, text_of};
 use crate::fake::{FakeSource, Node};
-use crate::read::{BYTE_CAP, check_type};
+use crate::read::{CHAR_CAP, check_read_type, check_type};
 
 #[test]
-fn a_missing_path_fails_with_the_not_found_text() {
+fn a_missing_path_fails_with_cursors_not_found_text() {
     let files = Files::new();
     assert_eq!(
         failure_of(read(&files, &json!({ "path": "/nope.md" }))),
-        "File not found: /nope.md"
+        "Error: File not found"
     );
 }
 
 #[test]
-fn a_relative_path_is_echoed_as_written() {
+fn a_missing_relative_path_fails_with_cursors_not_found_text() {
     let files = Files::new();
     assert_eq!(
         failure_of(read(&files, &json!({ "path": "notes/a.md" }))),
-        "File not found: notes/a.md"
+        "Error: File not found"
     );
 }
 
 #[test]
-fn a_directory_fails_with_the_directory_text() {
+fn a_directory_fails_with_cursors_directory_text() {
     let files = seeded("/dir/a.md", b"x\n");
     assert_eq!(
         failure_of(read(&files, &json!({ "path": "/dir" }))),
-        "Path is a directory, not a file: /dir"
+        "Error: Path is a directory, not a file: /dir"
     );
 }
 
@@ -44,10 +45,20 @@ fn the_file_type_decision_covers_every_kind_of_node() {
         check_type("/p", FileType::Directory),
         Err("Path is a directory, not a file: /p".to_owned())
     );
-    // A pipe, a socket, and a device all reach the Plugin as `Other`.
     assert_eq!(
         check_type("/p", FileType::Other),
         Err("Path is neither a file nor a directory: /p".to_owned())
+    );
+    assert_eq!(check_read_type("/p", FileType::File), Ok(()));
+    assert_eq!(check_read_type("/p", FileType::Symlink), Ok(()));
+    assert_eq!(
+        check_read_type("/p", FileType::Directory),
+        Err("Error: Path is a directory, not a file: /p".to_owned())
+    );
+    // A pipe, a socket, and a device all reach the Plugin as `Other`.
+    assert_eq!(
+        check_read_type("/p", FileType::Other),
+        Err("Error: Path is neither a file nor a directory: /p".to_owned())
     );
 }
 
@@ -106,7 +117,7 @@ fn a_link_is_read_through_and_a_link_to_a_directory_is_a_directory() {
     );
     assert_eq!(
         failure_of(read(&source, &json!({ "path": "/dirlink" }))),
-        "Path is a directory, not a file: /dirlink"
+        "Error: Path is a directory, not a file: /dirlink"
     );
 }
 
@@ -117,22 +128,46 @@ fn a_pipe_is_refused_by_its_stat_and_never_read() {
     let source = FakeSource::default().with("/pipe", Node::Pipe);
     assert_eq!(
         failure_of(read(&source, &json!({ "path": "/pipe" }))),
-        "Path is neither a file nor a directory: /pipe"
+        "Error: Path is neither a file nor a directory: /pipe"
     );
 }
 
 #[test]
-fn a_binary_file_is_refused_by_its_content_not_its_name() {
-    let files = seeded("/data.md", &[0x00, 0x01, 0x02, 0x03, 0xFF]);
+fn blocked_binary_extensions_are_refused_by_type_after_stat() {
+    let files = seeded("/app.EXE", b"plain text\n")
+        .file("/lib.dll", b"\x00\x01")
+        .file("/blob.bin", b"plain text\n");
     assert_eq!(
-        failure_of(read(&files, &json!({ "path": "/data.md" }))),
-        "File content is binary data, not text: /data.md"
+        failure_of(read(&files, &json!({ "path": "/app.EXE" }))),
+        "Error: Cannot read binary files of type exe"
     );
-    let text = seeded("/data.bin", b"plain text\n");
     assert_eq!(
-        text_of(read(&text, &json!({ "path": "/data.bin" }))),
-        "plain text\n"
+        failure_of(read(&files, &json!({ "path": "/lib.dll" }))),
+        "Error: Cannot read binary files of type dll"
     );
+    assert_eq!(
+        failure_of(read(&files, &json!({ "path": "/blob.bin" }))),
+        "Error: Cannot read binary files of type bin"
+    );
+    // Missing and denied blocked-extension paths still report not found / denied.
+    assert_eq!(
+        failure_of(read(&files, &json!({ "path": "/missing.dll" }))),
+        "Error: File not found"
+    );
+}
+
+#[test]
+fn other_binary_files_are_refused_by_content_sniff() {
+    let files = seeded("/data.md", &[0x00, 0x01, 0x02, 0x03, 0xFF])
+        .file("/mod.wasm", [0x00, b'a', b's', b'm'])
+        .file("/lib.rlib", [0x00, 0x01])
+        .file("/obj.o", [0x7F, b'E', b'L', b'F', 0x00]);
+    for path in ["/data.md", "/mod.wasm", "/lib.rlib", "/obj.o"] {
+        assert_eq!(
+            failure_of(read(&files, &json!({ "path": path }))),
+            format!("Error: File content is binary data, not text: {path}")
+        );
+    }
 }
 
 #[test]
@@ -140,27 +175,29 @@ fn a_file_one_byte_over_the_ceiling_is_refused_and_never_truncated() {
     let files = seeded("/big.txt", &vec![b'a'; 16_777_217]);
     assert_eq!(
         failure_of(read(&files, &json!({ "path": "/big.txt" }))),
-        "File is too large to read: /big.txt is over the limit of 16777216 bytes."
+        "Error: File is too large to read: /big.txt is over the limit of 16777216 bytes."
     );
 }
 
 #[test]
-fn a_file_exactly_at_the_ceiling_is_read() {
+fn a_file_exactly_at_the_ceiling_is_checked_against_the_char_cap() {
     let files = seeded("/edge.txt", &vec![b'a'; 16_777_216]);
     let text = text_of(read(&files, &json!({ "path": "/edge.txt" })));
-    assert!(text.starts_with("aaaa"), "the line is read");
-    assert!(
-        text.contains("[Line 1 is 16777216 bytes and is cut after 99999 bytes."),
-        "{}",
-        &text[text.len() - 150..]
+    assert_eq!(
+        text,
+        "Requested content exceeds maximum allowed characters (100000 characters). \
+         The file is 16777216 bytes.\n\
+         Please use offset and limit parameters to read specific portions of the file, \
+         or use the 'grep' tool to search for specific content."
     );
 }
 
 #[test]
 fn the_ceiling_is_checked_before_the_binary_sniff() {
-    let files = seeded("/big.bin", &vec![0u8; 16_777_217]);
+    let files = seeded("/big.dat", &vec![0u8; 16_777_217]);
     assert!(
-        failure_of(read(&files, &json!({ "path": "/big.bin" }))).starts_with("File is too large")
+        failure_of(read(&files, &json!({ "path": "/big.dat" })))
+            .starts_with("Error: File is too large")
     );
 }
 
@@ -223,7 +260,7 @@ fn a_utf16_file_without_a_mark_is_binary() {
     let files = seeded("/bare16.txt", &[b'h', 0, b'i', 0, b'\n', 0]);
     assert_eq!(
         failure_of(read(&files, &json!({ "path": "/bare16.txt" }))),
-        "File content is binary data, not text: /bare16.txt"
+        "Error: File content is binary data, not text: /bare16.txt"
     );
 }
 
@@ -248,13 +285,13 @@ fn a_file_that_ends_mid_sequence_counts_one_replacement() {
 }
 
 #[test]
-fn the_replacement_note_comes_before_the_trailer() {
+fn the_replacement_note_comes_after_the_bottom_marker() {
     let files = seeded("/two.txt", &[0x61, 0xFF, 0x0A, 0x62, 0x0A]);
     assert_eq!(
         text_of(read(&files, &json!({ "path": "/two.txt", "limit": 1 }))),
         "a\u{FFFD}\n\
-         [Note: 1 invalid UTF-8 sequence in this file were shown as U+FFFD.]\n\
-         [Showing lines 1-1 of 2. Use offset=2 to continue.]"
+         ... 2 lines not shown ...\n\
+         [Note: 1 invalid UTF-8 sequence in this file were shown as U+FFFD.]"
     );
 }
 
@@ -273,11 +310,11 @@ fn every_successful_read_is_trusted_output() {
         let output = read(&files, &args).expect("the read succeeds");
         assert!(output.is_trusted(), "{args}");
     }
-    let capped = read_capped(&files, "/a.md", None, None, 10).expect("a cut read succeeds");
+    let capped = read_capped(&files, "/a.md", None, None, 2).expect("an oversized read succeeds");
     assert!(capped.is_trusted());
 }
 
 #[test]
-fn the_byte_cap_is_one_hundred_thousand_bytes() {
-    assert_eq!(BYTE_CAP, 100_000);
+fn the_char_cap_is_one_hundred_thousand_characters() {
+    assert_eq!(CHAR_CAP, 100_000);
 }

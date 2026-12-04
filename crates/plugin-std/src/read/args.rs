@@ -1,10 +1,10 @@
 //! Read's arguments: what the call asks for, and what is refused before
 //! any file is touched.
 
-use runvil_plugin_sdk::ToolError;
+use runvil_plugin_sdk::{ToolError, ToolErrorKind};
 use serde_json::Value;
 
-use crate::check::{make_invalid_arguments_error, refuse_blank, refuse_unknown};
+use crate::check::{make_invalid_arguments_error, refuse_unknown};
 use crate::spec::Definition;
 
 /// What a call asks Read for.
@@ -34,13 +34,18 @@ pub(super) fn parse<'a>(
     let tool = definition.wire_name.as_str();
     refuse_unknown(tool, &definition.parameters, args)?;
     let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
-    refuse_blank(tool, "path", path)?;
+    if path.trim().is_empty() {
+        return Err(ToolError::new(
+            ToolErrorKind::InvalidArguments,
+            "Error: path is empty or only whitespace",
+        ));
+    }
     let offset = integer(tool, "offset", args)?.map(|(offset, _)| offset);
     let limit = match integer(tool, "limit", args)? {
-        Some((limit, given)) if limit < 1 => {
-            return Err(make_invalid_arguments_error(
-                tool,
-                format!("`limit` must be at least 1, and the call passed {given}"),
+        Some((limit, _)) if limit < 1 => {
+            return Err(ToolError::new(
+                ToolErrorKind::InvalidArguments,
+                "Error: Invalid arguments:\nlimit: Limit must be >= 1.",
             ));
         }
         Some((limit, _)) => Some(usize::try_from(limit).unwrap_or(usize::MAX)),

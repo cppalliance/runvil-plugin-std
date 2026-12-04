@@ -2,7 +2,7 @@
 //! prints for them.
 
 use super::{failure_of, numbered_file, read, read_capped, seeded, text_of};
-use crate::read::BYTE_CAP;
+use crate::read::CHAR_CAP;
 use crate::read::window::{Window, window};
 use serde_json::json;
 
@@ -60,25 +60,39 @@ fn a_one_line_file_has_one_window() {
 }
 
 #[test]
-fn a_whole_file_read_prints_every_line_and_numbers_every_tenth() {
-    let files = seeded("/notes.md", numbered_file(3, true).as_bytes());
-    let text = text_of(read(&files, &json!({ "path": "/notes.md" })));
-    assert_eq!(text, "line 1\nline 2\nline 3\n");
+fn a_whole_file_read_prints_every_line_and_preserves_trailing_newline() {
+    let with = seeded("/notes.md", numbered_file(3, true).as_bytes());
+    assert_eq!(
+        text_of(read(&with, &json!({ "path": "/notes.md" }))),
+        "line 1\nline 2\nline 3\n"
+    );
+    let without = seeded("/notes.md", numbered_file(3, false).as_bytes());
+    assert_eq!(
+        text_of(read(&without, &json!({ "path": "/notes.md" }))),
+        "line 1\nline 2\nline 3"
+    );
 }
 
 #[test]
-fn a_file_without_a_final_newline_has_the_same_lines() {
-    let with = seeded("/a.md", numbered_file(3, true).as_bytes());
-    let without = seeded("/a.md", numbered_file(3, false).as_bytes());
-    let args = json!({ "path": "/a.md" });
-    assert_eq!(text_of(read(&with, &args)), text_of(read(&without, &args)));
-}
-
-#[test]
-fn a_blank_last_line_counts_as_a_line() {
-    let files = seeded("/a.md", b"a\n\n");
-    let text = text_of(read(&files, &json!({ "path": "/a.md" })));
-    assert_eq!(text, "a\n\n");
+fn a_trailing_newline_counts_as_a_trailing_empty_line() {
+    let with = seeded("/a.md", b"a\nb\n");
+    assert_eq!(
+        text_of(read(&with, &json!({ "path": "/a.md", "offset": -1 }))),
+        "... 2 lines not shown ...\n"
+    );
+    assert_eq!(
+        failure_of(read(&with, &json!({ "path": "/a.md", "offset": 4 }))),
+        "Error: Offset 4 is beyond file length (3 lines)"
+    );
+    let without = seeded("/b.md", b"a\nb");
+    assert_eq!(
+        text_of(read(&without, &json!({ "path": "/b.md", "offset": -1 }))),
+        "... 1 line not shown ...\nb"
+    );
+    assert_eq!(
+        failure_of(read(&without, &json!({ "path": "/b.md", "offset": 3 }))),
+        "Error: Offset 3 is beyond file length (2 lines)"
+    );
 }
 
 #[test]
@@ -96,23 +110,24 @@ fn a_lone_carriage_return_inside_a_line_stays_in_the_line() {
 }
 
 #[test]
-fn a_limit_that_stops_before_the_end_names_the_next_offset() {
-    let files = seeded("/ten.md", numbered_file(10, true).as_bytes());
+fn a_limit_in_the_middle_prints_top_and_bottom_markers() {
+    let files = seeded("/ten.md", numbered_file(10, false).as_bytes());
     let text = text_of(read(
         &files,
         &json!({ "path": "/ten.md", "offset": 4, "limit": 3 }),
     ));
     assert_eq!(
         text,
-        "     4|line 4\nline 5\nline 6\n\
-         [Showing lines 4-6 of 10. Use offset=7 to continue.]"
+        "... 3 lines not shown ...\n\
+         line 4\nline 5\nline 6\n\
+         ... 4 lines not shown ..."
     );
 }
 
 #[test]
-fn a_read_that_reaches_the_last_line_prints_no_trailer() {
-    let files = seeded("/ten.md", numbered_file(10, true).as_bytes());
-    let tail = "     9|line 9\n    10|line 10\n";
+fn a_read_that_reaches_the_last_line_prints_no_bottom_marker() {
+    let files = seeded("/ten.md", numbered_file(10, false).as_bytes());
+    let tail = "... 8 lines not shown ...\nline 9\n    10|line 10";
     for args in [
         json!({ "path": "/ten.md", "offset": 9, "limit": 5 }),
         json!({ "path": "/ten.md", "offset": 9 }),
@@ -125,53 +140,42 @@ fn a_read_that_reaches_the_last_line_prints_no_trailer() {
 }
 
 #[test]
-fn a_limit_that_ends_exactly_on_the_last_line_prints_no_trailer() {
-    let files = seeded("/ten.md", numbered_file(10, true).as_bytes());
-    let text = text_of(read(&files, &json!({ "path": "/ten.md", "limit": 10 })));
-    assert!(!text.contains("[Showing"), "{text}");
-}
-
-#[test]
 fn the_negative_offsets_read_the_tail_of_the_file() {
-    let files = seeded("/ten.md", numbered_file(10, true).as_bytes());
+    let files = seeded("/ten.md", numbered_file(10, false).as_bytes());
     let last = text_of(read(&files, &json!({ "path": "/ten.md", "offset": -1 })));
-    assert_eq!(last, "    10|line 10\n");
+    assert_eq!(last, "... 9 lines not shown ...\n    10|line 10");
     let all = text_of(read(&files, &json!({ "path": "/ten.md", "offset": -100 })));
     assert_eq!(all, text_of(read(&files, &json!({ "path": "/ten.md" }))));
 }
 
 #[test]
 fn an_offset_of_zero_reads_as_the_first_line() {
-    let files = seeded("/ten.md", numbered_file(10, true).as_bytes());
+    let files = seeded("/ten.md", numbered_file(10, false).as_bytes());
     let zero = text_of(read(
         &files,
         &json!({ "path": "/ten.md", "offset": 0, "limit": 2 }),
     ));
-    assert_eq!(
-        zero,
-        "line 1\nline 2\n[Showing lines 1-2 of 10. Use offset=3 to continue.]"
-    );
+    assert_eq!(zero, "line 1\nline 2\n... 8 lines not shown ...");
 }
 
 #[test]
-fn an_offset_past_the_end_fails_with_the_line_count() {
-    let ten = seeded("/notes.md", numbered_file(10, true).as_bytes());
+fn an_offset_past_the_end_fails_with_cursors_line_count() {
+    let ten = seeded("/notes.md", numbered_file(10, false).as_bytes());
     assert_eq!(
         failure_of(read(&ten, &json!({ "path": "/notes.md", "offset": 11 }))),
-        "Offset 11 is beyond the end of /notes.md, which has 10 lines."
+        "Error: Offset 11 is beyond file length (10 lines)"
     );
-    let one = seeded("/one.md", b"only\n");
+    let one = seeded("/one.md", b"only");
     assert_eq!(
         failure_of(read(&one, &json!({ "path": "/one.md", "offset": 2 }))),
-        "Offset 2 is beyond the end of /one.md, which has 1 line."
+        "Error: Offset 2 is beyond file length (1 line)"
     );
 }
 
 #[test]
-fn the_line_number_widens_past_six_digits_and_the_prefix_stays_in_the_cap() {
+fn the_line_number_widens_past_six_digits() {
+    // 1_000_000 '\n's produces 1_000_001 lines; line 1_000_000 is the second-to-last.
     let files = seeded("/many.txt", "\n".repeat(1_000_000).as_bytes());
-    let last = text_of(read_capped(&files, "/many.txt", Some(-1), None, BYTE_CAP));
-    assert_eq!(last, "1000000|\n");
-    let two = text_of(read_capped(&files, "/many.txt", Some(-2), None, BYTE_CAP));
-    assert_eq!(two, "999999|\n1000000|\n");
+    let two = text_of(read_capped(&files, "/many.txt", Some(-2), None, CHAR_CAP));
+    assert_eq!(two, "... 999999 lines not shown ...\n1000000|\n");
 }
