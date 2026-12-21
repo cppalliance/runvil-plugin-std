@@ -47,7 +47,8 @@
 //! without tripping a tool-call failure; on `Caller::Script`, they return
 //! a structured [`ToolError`](runvil_plugin_sdk::ToolError).
 //!
-//! Read is real. It returns a window of a text file's lines, with a
+//! Read is real. It returns a window of a text file's lines (and converts
+//! `.pdf` files to Markdown via `pdfmd`), with a
 //! six-wide line number on every 10th line (and on the starting line when
 //! `offset` is past line 1), and it refuses a directory, a file over
 //! 16 MiB, and binary data. A read that stops early ends with a line that
@@ -143,9 +144,8 @@
 //!   arguments, so a model can tell a bad call from a missing
 //!   implementation.
 //! - A key the schema does not declare is refused by name, with the
-//!   parameters listed, by every real tool. Glob, the one stub, lets it
-//!   through. Grep alone accepts `-n` when it is `true`, because Cursor's
-//!   definition once declared it.
+//!   parameters listed, by every tool. Grep alone accepts `-n` when it is
+//!   `true` (or `null`), because Cursor's definition once declared it.
 //! - A tool that changes files is flagged with
 //!   [`ToolInfo::with_changes_files`](runvil_plugin_sdk::ToolInfo::with_changes_files),
 //!   and a test holds the flags in place.
