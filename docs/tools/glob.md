@@ -1,0 +1,4 @@
+- Lua call: `tools.call("std/glob", { glob_pattern = "*.rs" })` (wire name `Glob`).
+- Traversal: `target_directory` defaults to `/` when omitted or empty. Walks depth-first in deterministic byte order (directories sorted with a trailing `/`), skips `.git`, omits names containing control characters, and does not descend into symbolic links below the root.
+- Pattern grammar: case-sensitive with only `*` and `**` special (no backslashes, alternation, or character classes). Patterns without a leading `/` match at any depth; patterns starting with `/` match from `/`.
+- Output and errors: returns newline-separated absolute paths, or `No files matched.`. Stops at 15,000 bytes with a truncation notice. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.

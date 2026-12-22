@@ -206,71 +206,17 @@ impl Plugin for Std {
             return "";
         }
         match tool {
-            "read" => HELP_READ,
-            "write" => HELP_WRITE,
-            "replace" => HELP_REPLACE,
-            "rm" => HELP_RM,
-            "glob" => HELP_GLOB,
-            "grep" => HELP_GREP,
-            "dir" => HELP_DIR,
+            "read" => include_str!("../../../docs/tools/read.md"),
+            "write" => include_str!("../../../docs/tools/write.md"),
+            "replace" => include_str!("../../../docs/tools/replace.md"),
+            "rm" => include_str!("../../../docs/tools/rm.md"),
+            "glob" => include_str!("../../../docs/tools/glob.md"),
+            "grep" => include_str!("../../../docs/tools/grep.md"),
+            "dir" => include_str!("../../../docs/tools/dir.md"),
             _ => "",
         }
     }
 }
-
-/// Prompt-authoring notes for `std/read` (`Read`).
-const HELP_READ: &str = "\
-- Lua call: `tools.call(\"std/read\", { path = \"/notes.md\" })` (wire name `Read`).
-- Caller errors: `Caller::Script` receives a structured `ToolError` on argument or domain failures; `Caller::Model` receives plain trusted error text so the model can recover.
-- Line numbers: every 10th line is prefixed with a 6-wide right-aligned `LINE_NUMBER|` (for example `    10|tenth line`); lines between multiples of 10 have no prefix, including the starting line of a windowed read unless it is a multiple of 10. Omitted lines before or after a window appear as `... N line(s) not shown ...`. Empty files return `File is empty.`.
-- Pagination: `offset` is 1-based (`0` starts at line 1; negative counts back from the end, so `-1` is the last line), and `limit` must be at least 1. An `offset` past the end fails.
-- Limits: refuses files over 16 MiB (16,777,216 bytes). When the selected window exceeds 100,000 raw characters (before prefixes or markers), returns trusted text with the file's byte size and asks for `offset` and `limit` or `grep`.
-- PDF and encodings: PDF files are converted to Markdown automatically via `pdfmd` under the same 16 MiB and 100,000 character limits (encrypted or image-only PDFs with no extractable text fail). Other binary files and blocked binary extensions are refused; UTF-16 BOM decoding and lossy UTF-8 replacement append a `[Note: ...]` line.";
-
-/// Prompt-authoring notes for `std/write` (`Write`).
-const HELP_WRITE: &str = "\
-- Lua call: `tools.call(\"std/write\", { path = \"/out.txt\", contents = \"hello\\n\" })` (wire name `Write`, `changes_files`).
-- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
-- Overwrite behavior: creates missing parent directories automatically and writes the entire file in one request without reading or statting the path first, replacing any prior contents. Refuses directories.
-- Limit: `contents` is capped at 16 MiB (16,777,216 bytes, `RV_MAX_WRITE`); larger payloads fail before calling the Host.
-- Output and errors: returns trusted text `Wrote N byte(s).`. `Caller::Script` receives a structured `ToolError` on argument or Host failures; `Caller::Model` receives plain trusted error text.";
-
-/// Prompt-authoring notes for `std/replace` (`StrReplace`).
-const HELP_REPLACE: &str = "\
-- Lua call: `tools.call(\"std/replace\", { path = \"/a.txt\", old_string = \"a\", new_string = \"b\" })` (wire name `StrReplace`, `changes_files`).
-- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
-- Matching: `old_string` must be non-empty and differ from `new_string`. Unless `replace_all` is `true`, `old_string` must occur exactly once (overlapping occurrences also fail) and a failure reports how many times it occurred. With `replace_all` set to `true`, non-overlapping occurrences are replaced from the start and at least one match is required.
-- File rules and limits: edits UTF-8 files up to 16 MiB (16,777,216 bytes), preserving byte order marks and line endings outside matches. Refuses directories, special files, non-UTF-8 files, and edits whose result would exceed 16 MiB.
-- Concurrency and output: performs a read followed by a full-file write, so a change made by another task between the two is lost. Returns trusted text `Made N replacement(s).`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.";
-
-/// Prompt-authoring notes for `std/rm` (`Delete`).
-const HELP_RM: &str = "\
-- Lua call: `tools.call(\"std/rm\", { path = \"/tmp.txt\" })` (wire name `Delete`, `changes_files`).
-- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
-- Removal rules: stats `path` first and refuses directories; fails when nothing exists at `path`. Deletes symbolic links as links without touching their targets. Because stat and remove are separate Host requests, an empty directory placed at `path` between them can be removed.
-- Output and errors: returns trusted text `Deleted the file.` or `Deleted the link. What it leads to stays.`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.";
-
-/// Prompt-authoring notes for `std/glob` (`Glob`).
-const HELP_GLOB: &str = "\
-- Lua call: `tools.call(\"std/glob\", { glob_pattern = \"*.rs\" })` (wire name `Glob`).
-- Traversal: `target_directory` defaults to `/` when omitted or empty. Walks depth-first in deterministic byte order (directories sorted with a trailing `/`), skips `.git`, omits names containing control characters, and does not descend into symbolic links below the root.
-- Pattern grammar: case-sensitive with only `*` and `**` special (no backslashes, alternation, or character classes). Patterns without a leading `/` match at any depth; patterns starting with `/` match from `/`.
-- Output and errors: returns newline-separated absolute paths, or `No files matched.`. Stops at 15,000 bytes with a truncation notice. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.";
-
-/// Prompt-authoring notes for `std/grep` (`Grep`).
-const HELP_GREP: &str = "\
-- Lua call: `tools.call(\"std/grep\", { pattern = \"fn main\" })` (wire name `Grep`).
-- Pattern syntax: uses Rust `regex` syntax (no look-around or back-references); set `literal` to `true` for plain-text search, `-i` for case-insensitive matching, and `multiline` to match across lines. Accepts undeclared `-n` only when `true` or `null` (line numbers are always shown) and refuses other undeclared keys.
-- Output and pagination: in `content` mode, lines print under each absolute path as `  N:text` for matches and `  N-text` for context (`-A`, `-B`, `-C`), where `N` matches Read's line numbers. Output body stops at 15,000 bytes (notes excluded); every call searches from the start in deterministic byte-ordered depth-first path order, so pass `offset` (and `head_limit`) to page.
-- Skips and limits: skips `.git` (no `.gitignore` rules apply); skips and counts binary files, files over 16 MiB, symbolic links below the root, control-character names, conflicts, policy denials, and unreadable entries without failing the search. Stops after 100,000 files considered or 1 GiB read.
-- Errors: `Caller::Script` receives a structured `ToolError` on invalid arguments or an unreadable root; `Caller::Model` receives plain trusted error text.";
-
-/// Prompt-authoring notes for `std/dir` (`ListDir`).
-const HELP_DIR: &str = "\
-- Lua call: `tools.call(\"std/dir\", { target_directory = \"/src\" })` (wire name `ListDir`).
-- Tree format and order: walks breadth-first and prints a depth-first bullet tree indented 2 spaces per level (`- name`), with a trailing `/` on directories. Files and directories share one byte-ordered list (with `/` appended to directory names before sorting). Empty directories print `... no children found ...`.
-- Skips and `ignore_globs`: skips `.git` (other dotfiles are listed), lists symbolic links without entering them, and omits entries whose names contain control characters (counting them in a trailing note). `ignore_globs` matches case-sensitively with only `*` and `**` special (no leading `/` matches at any depth; leading `/` matches full path from `/`), and ignored directories are not entered.
-- Output cap and errors: caps tree lines at 15,000 bytes (notes excluded); when truncated, unexpanded directories end with `...` and a trailing note suggests narrowing `target_directory` or adding `ignore_globs`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.";
 
 #[cfg(feature = "dll")]
 runvil_plugin_sdk::export_plugin!(Std);

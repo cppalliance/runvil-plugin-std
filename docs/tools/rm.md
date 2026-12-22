@@ -1,0 +1,4 @@
+- Lua call: `tools.call("std/rm", { path = "/tmp.txt" })` (wire name `Delete`, `changes_files`).
+- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
+- Removal rules: stats `path` first and refuses directories; fails when nothing exists at `path`. Deletes symbolic links as links without touching their targets. Because stat and remove are separate Host requests, an empty directory placed at `path` between them can be removed.
+- Output and errors: returns trusted text `Deleted the file.` or `Deleted the link. What it leads to stays.`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.

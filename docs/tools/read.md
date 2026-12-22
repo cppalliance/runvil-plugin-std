@@ -1,0 +1,6 @@
+- Lua call: `tools.call("std/read", { path = "/notes.md" })` (wire name `Read`).
+- Caller errors: `Caller::Script` receives a structured `ToolError` on argument or domain failures; `Caller::Model` receives plain trusted error text so the model can recover.
+- Line numbers: every 10th line is prefixed with a 6-wide right-aligned `LINE_NUMBER|` (for example `    10|tenth line`); lines between multiples of 10 have no prefix, including the starting line of a windowed read unless it is a multiple of 10. Omitted lines before or after a window appear as `... N line(s) not shown ...`. Empty files return `File is empty.`.
+- Pagination: `offset` is 1-based (`0` starts at line 1; negative counts back from the end, so `-1` is the last line), and `limit` must be at least 1. An `offset` past the end fails.
+- Limits: refuses files over 16 MiB (16,777,216 bytes). When the selected window exceeds 100,000 raw characters (before prefixes or markers), returns trusted text with the file's byte size and asks for `offset` and `limit` or `grep`.
+- PDF and encodings: PDF files are converted to Markdown automatically via `pdfmd` under the same 16 MiB and 100,000 character limits (encrypted or image-only PDFs with no extractable text fail). Other binary files and blocked binary extensions are refused; UTF-16 BOM decoding and lossy UTF-8 replacement append a `[Note: ...]` line.

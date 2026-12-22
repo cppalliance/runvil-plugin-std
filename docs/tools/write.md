@@ -1,0 +1,5 @@
+- Lua call: `tools.call("std/write", { path = "/out.txt", contents = "hello\n" })` (wire name `Write`, `changes_files`).
+- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
+- Overwrite behavior: creates missing parent directories automatically and writes the entire file in one request without reading or statting the path first, replacing any prior contents. Refuses directories.
+- Limit: `contents` is capped at 16 MiB (16,777,216 bytes, `RV_MAX_WRITE`); larger payloads fail before calling the Host.
+- Output and errors: returns trusted text `Wrote N byte(s).`. `Caller::Script` receives a structured `ToolError` on argument or Host failures; `Caller::Model` receives plain trusted error text.
