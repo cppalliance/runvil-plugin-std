@@ -48,9 +48,8 @@
 //! a structured [`ToolError`](runvil_plugin_sdk::ToolError).
 //!
 //! Read is real. It returns a window of a text file's lines (and converts
-//! `.pdf` files to Markdown via `pdfmd`), with a
-//! six-wide line number on every 10th line (and on the starting line when
-//! `offset` is past line 1), and it refuses a directory, a file over
+//! `.pdf` files to Markdown via `pdfmd`), with a six-wide line number on
+//! every 10th line, and it refuses a directory, a file over
 //! 16 MiB, and binary data other than `.pdf`. A read that stops early ends
 //! with a line that names the offset to continue from.
 //!
