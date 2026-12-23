@@ -1,5 +1,11 @@
-- Lua call: `tools.call("std/grep", { pattern = "fn main" })` (wire name `Grep`).
-- Pattern syntax: uses Rust `regex` syntax (no look-around or back-references); set `literal` to `true` for plain-text search, `-i` for case-insensitive matching, and `multiline` to match across lines. Accepts undeclared `-n` only when `true` or `null` (line numbers are always shown) and refuses other undeclared keys.
-- Output and pagination: in `content` mode, lines print under each absolute path as `  N:text` for matches and `  N-text` for context (`-A`, `-B`, `-C`), where `N` matches Read's line numbers. Output body stops at 15,000 bytes (notes excluded); every call searches from the start in deterministic byte-ordered depth-first path order, so pass `offset` (and `head_limit`) to page.
-- Skips and limits: skips `.git` (no `.gitignore` rules apply); skips and counts binary files, files over 16 MiB, symbolic links below the root, control-character names, conflicts, policy denials, and unreadable entries without failing the search. Stops after 100,000 files considered or 1 GiB read.
-- Errors: `Caller::Script` receives a structured `ToolError` on invalid arguments or an unreadable root; `Caller::Model` receives plain trusted error text.
+```lua
+local counts = tools.call("std/grep", {
+  pattern = "log.info", literal = true, ["-i"] = true,
+  path = "/src", glob = "*.lua", output_mode = "count"
+})
+```
+
+- **Count mode counts matching lines per file.** Two hits on one line count once. In Lua, quote flags with punctuation as shown above.
+- In `content` mode, each absolute path heads a group of matches (`  N:text`) and context lines (`  N-text`). Line numbers are always on. The compatibility option `-n` accepts only `true` or `null`.
+- Each page searches from the start. Use `offset` and `head_limit` together. The body cap excludes notes. Search also stops after reading 1 GiB.
+- An unreadable root or invalid arguments raise in Lua and return error text to a model. Skipped entries include names with control characters, conflicts and policy denials.

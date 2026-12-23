@@ -1,5 +1,9 @@
-- Lua call: `tools.call("std/replace", { path = "/a.txt", old_string = "a", new_string = "b" })` (wire name `StrReplace`, `changes_files`).
-- Serialization: marked `changes_files`, so the Host runs each call by itself in reply order among the calls of one model reply.
-- Matching: `old_string` must be non-empty and differ from `new_string`. Unless `replace_all` is `true`, `old_string` must occur exactly once (overlapping occurrences also fail) and a failure reports how many times it occurred. With `replace_all` set to `true`, non-overlapping occurrences are replaced from the start and at least one match is required.
-- File rules and limits: edits UTF-8 files up to 16 MiB (16,777,216 bytes), preserving byte order marks and line endings outside matches. Refuses directories, special files, non-UTF-8 files, and edits whose result would exceed 16 MiB.
-- Concurrency and output: performs a read followed by a full-file write, so a change made by another task between the two is lost. Returns trusted text `Made N replacement(s).`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.
+```lua
+local result = tools.call("std/replace", {
+  path = "/notes.md", old_string = "draft", new_string = "final", replace_all = true
+})
+```
+
+- `old_string` must be nonempty and differ from `new_string`. The edit preserves the UTF-8 byte order mark and line endings outside matches. Directories and special files fail.
+- A replacement reads and rewrites the whole file. Concurrent tasks editing the same file can overwrite each other.
+- Success returns `Made N replacement(s).` Errors raise in Lua and return text to a model.

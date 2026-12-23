@@ -1,4 +1,7 @@
-- Lua call: `tools.call("std/dir", { target_directory = "/src" })` (wire name `ListDir`).
-- Tree format and order: walks breadth-first and prints a depth-first bullet tree indented 2 spaces per level (`- name`), with a trailing `/` on directories. Files and directories share one byte-ordered list (with `/` appended to directory names before sorting). Empty directories print `... no children found ...`.
-- Skips and `ignore_globs`: skips `.git` (other dotfiles are listed), lists symbolic links without entering them, and omits entries whose names contain control characters (counting them in a trailing note). `ignore_globs` matches case-sensitively with only `*` and `**` special (no leading `/` matches at any depth; leading `/` matches full path from `/`), and ignored directories are not entered.
-- Output cap and errors: caps tree lines at 15,000 bytes (notes excluded); when truncated, unexpanded directories end with `...` and a trailing note suggests narrowing `target_directory` or adding `ignore_globs`. `Caller::Script` receives a structured `ToolError` on failures; `Caller::Model` receives plain trusted error text.
+```lua
+local tree = tools.call("std/dir", {
+  target_directory = "/src", ignore_globs = { "target", "*.log" }
+})
+```
+
+The walk collects entries breadth first and prints the tree depth first. Empty directories show `... no children found ...`. Ignore patterns are case-sensitive and prune matching directories. The byte cap excludes notes. Errors raise in Lua and return text to a model.
