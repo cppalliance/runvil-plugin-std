@@ -49,9 +49,9 @@
 //!
 //! Read is real. It returns a window of a text file's lines (and converts
 //! `.pdf` files to Markdown via `pdfmd`), with a six-wide line number on
-//! every 10th line, and it refuses a directory, a file over
-//! 16 MiB, and binary data other than `.pdf`. A read that stops early ends
-//! with a line that names the offset to continue from.
+//! every 10th line. It refuses directories and binary data other than
+//! `.pdf`. Whole files and PDFs have a 16 MiB ceiling. Explicit text
+//! ranges scan in blocks and report how many lines were omitted.
 //!
 //! ListDir is real. It returns a bullet tree of a directory, listed breadth
 //! first, with a trailing `/` on each directory, files and directories in

@@ -6,7 +6,7 @@
 //! and counted, and a file that is not text at all is told apart by
 //! [`sniff_binary`].
 
-/// The largest file, in bytes, a file tool reads: 16 MiB.
+/// The largest file, in bytes, a file tool reads whole: 16 MiB.
 pub(crate) const MAX_FILE_BYTES: u64 = 16_777_216;
 
 /// The most bytes of tree or match lines a listing or search returns:
@@ -44,6 +44,11 @@ pub(crate) fn decode(bytes: &[u8]) -> Decoded {
         return utf16(rest, "UTF-16BE", u16::from_be_bytes);
     }
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    utf8(bytes)
+}
+
+/// Decode a UTF-8 block after handling the file's initial byte order mark.
+pub(crate) fn utf8(bytes: &[u8]) -> Decoded {
     let mut text = String::with_capacity(bytes.len());
     let mut invalid = 0;
     for chunk in bytes.utf8_chunks() {
@@ -62,7 +67,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Decoded {
 
 /// Decodes the UTF-16 `bytes` that follow a mark, reading each unit with
 /// `unit`, and names the byte order `name`.
-fn utf16(bytes: &[u8], name: &'static str, unit: fn([u8; 2]) -> u16) -> Decoded {
+pub(crate) fn utf16(bytes: &[u8], name: &'static str, unit: fn([u8; 2]) -> u16) -> Decoded {
     let (pairs, _odd_byte) = bytes.as_chunks::<2>();
     let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
     Decoded {

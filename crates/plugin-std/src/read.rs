@@ -2,7 +2,7 @@
 //!
 //! Read opens the path the call names through the call's [`Source`], so
 //! the run's policy applies. It refuses a directory, a special
-//! file, a file over 16 MiB, blocked binary extensions, and binary data.
+//! file, a whole file or PDF over 16 MiB, blocked extensions, and binary data.
 //! A window whose raw content exceeds [`CHAR_CAP`] characters is refused
 //! with a message naming the file's byte size and asking for `offset` and
 //! `limit`. File text is returned as trusted output.
@@ -10,6 +10,7 @@
 mod args;
 mod pdf;
 mod render;
+mod scan;
 mod window;
 
 #[cfg(test)]
@@ -77,6 +78,12 @@ async fn read_file(
             "Error: Cannot read binary files of type {ext}"
         )));
     }
+    if !pdf::is_pdf_path(path) && (request.offset.is_some() || request.limit.is_some()) {
+        let size = (stat.file_type == FileType::File && stat.len > 0).then_some(stat.len);
+        return scan::read(source, tool, request, cap, size)
+            .await
+            .map_err(message);
+    }
     let bytes = source
         .read_prefix(path, MAX_FILE_BYTES + 1)
         .await
@@ -126,14 +133,23 @@ fn render_text(
         ));
     };
     if raw_window_chars(&lines, &window) > cap {
-        return Ok(ToolOutput::trusted(format!(
-            "Requested content exceeds maximum allowed characters ({cap} characters). \
-             The file is {file_bytes} bytes.\n\
-             Please use offset and limit parameters to read specific portions of the file, \
-             or use the 'grep' tool to search for specific content."
-        )));
+        return Ok(oversized(cap, file_bytes as u64));
     }
     Ok(ToolOutput::trusted(render::render(&lines, &window, notes)))
+}
+
+/// The size message is a successful tool result for both read paths.
+fn oversized(cap: usize, file_bytes: u64) -> ToolOutput {
+    let advice = if file_bytes > MAX_FILE_BYTES {
+        "Use offset and limit to select fewer lines. A single line must fit the character limit."
+    } else {
+        "Please use offset and limit parameters to read specific portions of the file, \
+         or use the 'grep' tool to search for specific content."
+    };
+    ToolOutput::trusted(format!(
+        "Requested content exceeds maximum allowed characters ({cap} characters). \
+         The file is {file_bytes} bytes.\n{advice}"
+    ))
 }
 
 /// Splits `text` into lines on `\n`, keeping a trailing empty line when

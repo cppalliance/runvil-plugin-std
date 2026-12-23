@@ -20,11 +20,13 @@ pub(crate) trait Source {
     /// The entries of the directory at `path`, in no promised order.
     async fn list(&self, path: &str) -> Result<Vec<DirEntry>, FileError>;
 
-    /// At most the first `len` bytes of the file at `path`. It is the one
-    /// read there is: a tool asks for one byte more than the largest file
-    /// it takes, so a longer file shows as such and is never held whole,
-    /// whatever a stat or a listing said of its size.
-    async fn read_prefix(&self, path: &str, len: u64) -> Result<Vec<u8>, FileError>;
+    /// At most the first `len` bytes, independent of the reported file size.
+    async fn read_prefix(&self, path: &str, len: u64) -> Result<Vec<u8>, FileError> {
+        self.read_range(path, 0, len).await
+    }
+
+    /// Read up to `len` bytes from `offset`, stopping at EOF.
+    async fn read_range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>, FileError>;
 
     /// Writes `bytes` as the whole contents of the file at `path`. The
     /// file is made when it is absent, with each directory on the way to
@@ -45,8 +47,8 @@ impl Source for ToolCall<'_> {
         ToolCall::list(self, path).await
     }
 
-    async fn read_prefix(&self, path: &str, len: u64) -> Result<Vec<u8>, FileError> {
-        ToolCall::read_range(self, path, 0, len).await
+    async fn read_range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>, FileError> {
+        ToolCall::read_range(self, path, offset, len).await
     }
 
     async fn write(&self, path: &str, bytes: Vec<u8>) -> Result<(), FileError> {
@@ -72,8 +74,8 @@ impl Source for runvil_plugin_sdk::testing::Files {
         runvil_plugin_sdk::testing::Files::list(self, path)
     }
 
-    async fn read_prefix(&self, path: &str, len: u64) -> Result<Vec<u8>, FileError> {
-        runvil_plugin_sdk::testing::Files::read(self, path, 0, len)
+    async fn read_range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>, FileError> {
+        runvil_plugin_sdk::testing::Files::read(self, path, offset, len)
     }
 
     async fn write(&self, path: &str, bytes: Vec<u8>) -> Result<(), FileError> {

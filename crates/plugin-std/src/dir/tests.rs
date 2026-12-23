@@ -82,7 +82,7 @@ where
         (self.0)(path)
     }
 
-    async fn read_prefix(&self, path: &str, _len: u64) -> Result<Vec<u8>, FileError> {
+    async fn read_range(&self, path: &str, _offset: u64, _len: u64) -> Result<Vec<u8>, FileError> {
         panic!("the walk read {path}")
     }
 

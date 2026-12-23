@@ -192,11 +192,16 @@ impl Source for FakeSource {
             .collect())
     }
 
-    async fn read_prefix(&self, path: &str, len: u64) -> Result<Vec<u8>, FileError> {
+    async fn read_range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>, FileError> {
         self.asked.borrow_mut().push(len);
-        let mut bytes = self.bytes_at(path)?;
-        bytes.truncate(usize::try_from(len).unwrap_or(usize::MAX));
-        Ok(bytes)
+        let bytes = self.bytes_at(path)?;
+        let start = usize::try_from(offset)
+            .unwrap_or(usize::MAX)
+            .min(bytes.len());
+        let end = start
+            .saturating_add(usize::try_from(len).unwrap_or(usize::MAX))
+            .min(bytes.len());
+        Ok(bytes.get(start..end).unwrap_or_default().to_vec())
     }
 
     async fn write(&self, path: &str, _bytes: Vec<u8>) -> Result<(), FileError> {

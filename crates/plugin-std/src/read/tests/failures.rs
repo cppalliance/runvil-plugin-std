@@ -180,6 +180,83 @@ fn a_file_one_byte_over_the_ceiling_is_refused_and_never_truncated() {
 }
 
 #[test]
+fn large_text_windows_keep_line_numbers_and_bound_the_selection() {
+    let mut bytes = b"hello\r\nsmall\n".to_vec();
+    bytes.resize(16_777_215, b'x');
+    bytes.extend_from_slice(b"\nlast");
+    let files = seeded("/big.txt", &bytes);
+    for (offset, expected) in [
+        (1, "hello\n... 3 lines not shown ..."),
+        (
+            2,
+            "... 1 line not shown ...\nsmall\n... 2 lines not shown ...",
+        ),
+        (-1, "... 3 lines not shown ...\nlast"),
+    ] {
+        let args = json!({"path": "/big.txt", "offset": offset, "limit": 1});
+        assert_eq!(text_of(read(&files, &args)), expected);
+    }
+    let args = json!({"path": "/big.txt", "offset": 3, "limit": 1});
+    let advice = text_of(read(&files, &args));
+    assert!(advice.contains("exceeds maximum allowed characters"));
+    assert!(!advice.contains("grep"), "{advice}");
+    let args = json!({"path": "/big.txt", "offset": 5});
+    assert_eq!(
+        failure_of(read(&files, &args)),
+        "Error: Offset 5 is beyond file length (4 lines)"
+    );
+}
+
+#[test]
+fn large_text_windows_decode_across_boundaries_and_keep_trailing_empty_lines() {
+    let mut bytes = vec![b'x'; 16_777_214];
+    bytes.extend_from_slice("\n\u{1f332}\r\n".as_bytes());
+    let files = seeded("/utf8", &bytes);
+    assert_eq!(
+        text_of(read(&files, &json!({"path": "/utf8", "offset": -2}))),
+        "... 1 line not shown ...\n\u{1f332}\n"
+    );
+    let mut bytes = vec![0xff, 0xfe, b'A', 0, 10, 0];
+    bytes.resize(16_777_218, 0);
+    let files = seeded("/utf16", &bytes);
+    assert_eq!(
+        text_of(read(&files, &json!({"path": "/utf16", "limit": 1}))),
+        "A\n... 1 line not shown ...\n[Note: the file is UTF-16LE and was decoded to text.]"
+    );
+}
+
+#[test]
+fn range_reads_follow_links_and_detect_size_changes() {
+    let mut bytes = vec![b'x'; 1 << 20];
+    bytes.extend_from_slice(b"\nlast");
+    let source = FakeSource::default()
+        .with("/link", Node::LinkToFile(bytes))
+        .with("/changed", Node::Sized(1, b"abc".to_vec()));
+    assert_eq!(
+        text_of(read(&source, &json!({"path": "/link", "offset": -1}))),
+        "... 1 line not shown ...\nlast"
+    );
+    assert!(source.asked().iter().all(|len| *len <= 1 << 20));
+    let args = json!({"path": "/changed", "limit": 1});
+    assert!(failure_of(read(&source, &args)).contains("File changed"));
+}
+
+#[test]
+fn a_utf16_surrogate_pair_split_between_blocks_stays_intact() {
+    let mut bytes = vec![0xfe, 0xff];
+    bytes.resize((1 << 20) - 4, 0);
+    bytes.extend_from_slice(&[0, 10, 0xd8, 0x3c, 0xdf, 0x32, 0, 13, 0, 10, 0]);
+    let files = seeded("/be", &bytes);
+    assert_eq!(
+        text_of(read(
+            &files,
+            &json!({"path": "/be", "offset": 2, "limit": 1})
+        )),
+        "... 1 line not shown ...\n\u{1f332}\n... 1 line not shown ...\n[Note: the file is UTF-16BE and was decoded to text.]"
+    );
+}
+
+#[test]
 fn a_file_exactly_at_the_ceiling_is_checked_against_the_char_cap() {
     let files = seeded("/edge.txt", &vec![b'a'; 16_777_216]);
     let text = text_of(read(&files, &json!({ "path": "/edge.txt" })));

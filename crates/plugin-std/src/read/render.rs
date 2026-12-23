@@ -28,7 +28,12 @@ fn line_prefix(number: usize) -> String {
 ///
 /// `window` lies inside `lines`.
 pub(super) fn render(lines: &[&str], window: &Window, notes: &[String]) -> String {
-    let total = lines.len();
+    let selected = lines.get(window.first - 1..window.last).unwrap_or_default();
+    selection(selected, window, lines.len(), notes)
+}
+
+/// Render just the retained lines using their positions in the source.
+pub(super) fn selection(lines: &[&str], window: &Window, total: usize, notes: &[String]) -> String {
     let mut body = String::new();
     if window.first > 1 {
         let _ = writeln!(
@@ -37,10 +42,7 @@ pub(super) fn render(lines: &[&str], window: &Window, notes: &[String]) -> Strin
             plural(window.first - 1, "line")
         );
     }
-    for number in window.first..=window.last {
-        let Some(text) = lines.get(number - 1) else {
-            break;
-        };
+    for (number, text) in (window.first..=window.last).zip(lines) {
         if number > window.first {
             body.push('\n');
         }
