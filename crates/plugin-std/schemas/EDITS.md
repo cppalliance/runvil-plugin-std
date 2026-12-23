@@ -5,7 +5,7 @@ Each file in this directory except `dir.json` is Cursor's definition of the tool
 ## read.json
 
 - Replaced the opening claims about access to any file and assumptions about supplied paths. Read operates on text and PDFs in the run's filesystem. Missing files fail. The opening now also explains PDF conversion.
-- Distinguished the size message for an oversized selection from whole-file refusals. Line ranges cannot bypass the file byte limit or make a binary format readable.
+- Distinguished the size message for an oversized selection from whole-file refusals.
 - Removed `Image Support` and the paragraph explaining how images are returned. This build reads text and PDFs (converted to Markdown via `pdfmd`), not images.
 - Removed `Results are returned using cat -n format, with line numbers starting at 1`. The description now states the format Read really uses: a six-wide right-aligned number and a pipe on every 10th line (with no prefix on lines in between) and `... N lines not shown ...` markers for omitted lines, where the number and the pipe are metadata and not part of the file.
 - Removed `Any lines longer than 2000 characters will be truncated`. Read never truncates individual lines; instead, any request whose selected content exceeds `{char_cap}` characters is refused with the file's byte size, matching Cursor's actual behavior.
