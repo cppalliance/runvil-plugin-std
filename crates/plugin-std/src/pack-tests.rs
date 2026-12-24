@@ -1,14 +1,13 @@
 //! Unit tests for the `std` Pack's definitions, argument parsing, tool
 //! routing, caller-aware error handling, and change flags.
 
-use std::sync::Arc;
-
 use runvil_plugin_sdk::testing::Files;
-use runvil_plugin_sdk::{Caller, ToolError, ToolErrorKind, ToolOutput};
+use runvil_plugin_sdk::{Caller, Pack, Plugin, ToolError, ToolErrorKind, ToolOutput};
 
 use super::{INFO, StdPack, dispatch, parse, run};
+use crate::Std;
 use crate::fake::block_on;
-use crate::spec::{self, Definition};
+use crate::spec;
 
 /// Runs one call of the tool `name` with `arguments` over `files` to its
 /// end.
@@ -35,11 +34,16 @@ fn the_specs_are_the_seven_the_crate_names_in_order() {
 }
 
 #[test]
-fn an_instance_names_each_tool_by_its_segment_with_its_input_schema() {
-    let definitions: Arc<[Definition]> = spec::load().expect("every definition parses").into();
-    let pack = StdPack::new(Arc::clone(&definitions));
-    assert_eq!(pack.tools.len(), definitions.len());
-    for (tool, definition) in pack.tools.iter().zip(definitions.iter()) {
+fn help_and_execution_list_each_tool_by_its_segment_with_its_input_schema() {
+    let plugin = Std::load().expect("every definition parses");
+    let tools = plugin.tools(INFO.name);
+    assert_eq!(plugin.tools("other/pack"), []);
+    assert_eq!(tools.len(), plugin.definitions.len());
+    let pack = plugin
+        .new_pack(INFO.name)
+        .expect("the Pack instance is made");
+    assert_eq!(tools, pack.tools());
+    for (tool, definition) in tools.iter().zip(plugin.definitions.iter()) {
         assert_eq!(tool.name, definition.segment);
         assert_eq!(
             tool.wire_name.as_deref(),
@@ -146,8 +150,8 @@ fn model_caller_receives_errors_as_trusted_text_and_script_caller_receives_tool_
 #[test]
 fn an_instance_flags_the_tools_that_change_files_and_no_other() {
     let pack = StdPack::new(spec::load().expect("every definition parses").into());
-    let flagged: Vec<&str> = pack
-        .tools
+    let tools = pack.tools();
+    let flagged: Vec<&str> = tools
         .iter()
         .filter(|tool| tool.changes_files)
         .map(|tool| tool.name.as_str())

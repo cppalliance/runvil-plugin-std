@@ -169,7 +169,7 @@ mod write;
 
 use std::sync::Arc;
 
-use runvil_plugin_sdk::{Pack, PackInfo, Plugin, Refusal};
+use runvil_plugin_sdk::{Pack, PackInfo, Plugin, Refusal, ToolInfo};
 
 use crate::spec::Definition;
 
@@ -199,6 +199,14 @@ impl Plugin for Std {
 
     fn new_pack(&self, _pack: &str) -> Result<Box<dyn Pack>, Refusal> {
         Ok(Box::new(pack::StdPack::new(Arc::clone(&self.definitions))))
+    }
+
+    fn tools(&self, pack: &str) -> Vec<ToolInfo> {
+        if pack == pack::INFO.name {
+            pack::tools(&self.definitions)
+        } else {
+            Vec::new()
+        }
     }
 
     fn tool_help(&self, pack: &str, tool: &str) -> &str {

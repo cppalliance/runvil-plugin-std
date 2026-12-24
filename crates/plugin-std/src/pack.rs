@@ -18,37 +18,34 @@ pub(crate) const INFO: PackInfo =
     PackInfo::new("runvil/std").description("Read, write, search, and delete files");
 
 /// One run's instance of the Pack: the definitions the Plugin parsed when
-/// it loaded, which every run shares, and the tool list made from them.
+/// it loaded, which every run shares.
 /// It keeps nothing of a call, so each call works only on what the call
 /// lends it.
 #[derive(Debug)]
 pub(crate) struct StdPack {
     definitions: Arc<[Definition]>,
-    tools: Vec<ToolInfo>,
 }
 
 impl StdPack {
-    /// Makes the instance, naming each tool by its definition's segment
-    /// and saying which tools change files.
     pub(crate) fn new(definitions: Arc<[Definition]>) -> StdPack {
-        let tools = definitions
-            .iter()
-            .map(|definition| {
-                let tool = ToolInfo::new(
-                    definition.segment,
-                    definition.description.clone(),
-                    definition.parameters.clone(),
-                )
-                .with_wire_name(definition.wire_name.clone());
-                if changes_files(definition.segment) {
-                    tool.with_changes_files(true)
-                } else {
-                    tool
-                }
-            })
-            .collect();
-        StdPack { definitions, tools }
+        StdPack { definitions }
     }
+}
+
+/// The catalog for both Plugin help and execution.
+pub(crate) fn tools(definitions: &[Definition]) -> Vec<ToolInfo> {
+    definitions
+        .iter()
+        .map(|definition| {
+            ToolInfo::new(
+                definition.segment,
+                definition.description.clone(),
+                definition.parameters.clone(),
+            )
+            .with_wire_name(definition.wire_name.clone())
+            .with_changes_files(changes_files(definition.segment))
+        })
+        .collect()
 }
 
 /// Whether a call of the tool with the id segment `segment` changes files
@@ -121,7 +118,7 @@ async fn dispatch(
 
 impl Pack for StdPack {
     fn tools(&self) -> Vec<ToolInfo> {
-        self.tools.clone()
+        tools(&self.definitions)
     }
 
     fn call<'a>(&'a self, call: ToolCall<'a>) -> BoxFuture<'a, Result<ToolOutput, ToolError>> {
