@@ -190,14 +190,14 @@ impl Plugin for Std {
     /// Parses the embedded definitions. A definition that does not parse,
     /// which can only happen after an edit, refuses the load and names
     /// its tool.
-    fn load() -> Result<Std, Refusal> {
+    fn load(_resources: &str) -> Result<Std, Refusal> {
         let definitions = spec::load().map_err(|error| Refusal::new(error.message()))?;
         Ok(Std {
             definitions: definitions.into(),
         })
     }
 
-    fn new_pack(&self, _pack: &str) -> Result<Box<dyn Pack>, Refusal> {
+    fn new_pack(&self, _pack: &str, _resources: &str) -> Result<Box<dyn Pack>, Refusal> {
         Ok(Box::new(pack::StdPack::new(Arc::clone(&self.definitions))))
     }
 
@@ -273,7 +273,7 @@ mod tests {
         }
         assert_eq!(loaded.tool_help("runvil/std", "unknown").unwrap(), "");
 
-        let plugin = Std::load().unwrap();
+        let plugin = Std::load("{}").unwrap();
         assert_eq!(plugin.tool_help("other/pack", "read"), "");
         assert_eq!(plugin.tool_help("runvil/std", "unknown"), "");
     }

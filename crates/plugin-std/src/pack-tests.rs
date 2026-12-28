@@ -35,12 +35,12 @@ fn the_specs_are_the_seven_the_crate_names_in_order() {
 
 #[test]
 fn help_and_execution_list_each_tool_by_its_segment_with_its_input_schema() {
-    let plugin = Std::load().expect("every definition parses");
+    let plugin = Std::load("{}").expect("every definition parses");
     let tools = plugin.tools(INFO.name);
     assert_eq!(plugin.tools("other/pack"), []);
     assert_eq!(tools.len(), plugin.definitions.len());
     let pack = plugin
-        .new_pack(INFO.name)
+        .new_pack(INFO.name, "{}")
         .expect("the Pack instance is made");
     assert_eq!(tools, pack.tools());
     for (tool, definition) in tools.iter().zip(plugin.definitions.iter()) {
