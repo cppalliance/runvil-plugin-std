@@ -10,10 +10,20 @@
 //! stat succeeded. Both answer at once, so a test polls a tool's future
 //! to its end with no Host around it.
 
-use runvil_plugin_sdk::{DirEntry, FileError, Stat, ToolCall};
+use runvil_plugin_sdk::{
+    DirEntry, FileError, PermissionRequest, Stat, ToolCall, ToolError, ToolErrorKind,
+};
 
 /// Where a tool reaches the run's files.
 pub(crate) trait Source {
+    /// In-memory trees skip review just like a Host with review off.
+    async fn review(&self, _build: impl FnOnce() -> PermissionRequest) -> Result<(), ToolError> {
+        Ok(())
+    }
+
+    /// Report completed searches at a pause, independently of the final answer.
+    fn progress(&self, _searched: usize) {}
+
     /// Metadata for `path`, without following a link.
     async fn stat(&self, path: &str) -> Result<Stat, FileError>;
 
@@ -39,6 +49,17 @@ pub(crate) trait Source {
 }
 
 impl Source for ToolCall<'_> {
+    async fn review(&self, build: impl FnOnce() -> PermissionRequest) -> Result<(), ToolError> {
+        // Keep Host failures distinct from domain errors in model dispatch.
+        self.request_permission(build)
+            .await
+            .map_err(|error| ToolError::new(ToolErrorKind::Backend, error.message()))
+    }
+
+    fn progress(&self, searched: usize) {
+        self.emit(&format!("{searched} files searched\n"));
+    }
+
     async fn stat(&self, path: &str) -> Result<Stat, FileError> {
         ToolCall::stat(self, path).await
     }

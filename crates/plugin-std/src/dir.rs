@@ -39,6 +39,15 @@ pub(crate) async fn call(
     args: &Value,
 ) -> Result<ToolOutput, ToolError> {
     let request = args::parse(definition, args)?;
+    source
+        .review(|| {
+            let listing = runvil_plugin_sdk::PermissionRequest::new("files.list", request.target)
+                .detail("Scope", "List paths recursively except .git");
+            args::patterns(args).fold(listing, |question, pattern| {
+                question.detail("Ignore glob", pattern)
+            })
+        })
+        .await?;
     list_directory(source, &definition.wire_name, &request, BODY_CAP).await
 }
 

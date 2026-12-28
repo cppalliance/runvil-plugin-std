@@ -25,6 +25,8 @@ use crate::text::BODY_CAP;
 struct Request<'a> {
     /// The directory to search in, defaulting to `"/"`.
     target: &'a str,
+    /// The validated spelling for review.
+    pattern: &'a str,
     /// The compiled glob pattern.
     matcher: Matcher,
 }
@@ -42,6 +44,13 @@ pub(crate) async fn call(
     args: &Value,
 ) -> Result<ToolOutput, ToolError> {
     let request = parse(definition, args)?;
+    source
+        .review(|| {
+            runvil_plugin_sdk::PermissionRequest::new("files.glob", request.target)
+                .detail("Scope", "List paths recursively except .git")
+                .detail("Include glob", request.pattern)
+        })
+        .await?;
     glob_files(source, &definition.wire_name, &request, BODY_CAP).await
 }
 
@@ -62,7 +71,11 @@ fn parse<'a>(definition: &Definition, args: &'a Value) -> Result<Request<'a>, To
             path
         }
     };
-    Ok(Request { target, matcher })
+    Ok(Request {
+        target,
+        pattern,
+        matcher,
+    })
 }
 
 /// One item on the depth-first traversal stack.

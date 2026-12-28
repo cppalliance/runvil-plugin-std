@@ -9,4 +9,5 @@
 
 mod changes;
 mod grep;
+mod interactions;
 mod tools;

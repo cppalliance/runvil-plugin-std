@@ -2,7 +2,7 @@
 //! any path is looked at.
 
 use regex::{Regex, RegexBuilder};
-use runvil_plugin_sdk::ToolError;
+use runvil_plugin_sdk::{PermissionRequest, ToolError};
 use serde_json::Value;
 
 use super::types;
@@ -47,6 +47,63 @@ pub(super) struct Request<'a> {
     pub(super) multiline: bool,
     /// The compiled pattern.
     pub(super) regex: Regex,
+    /// Original text and flags used to build the regex.
+    pattern: Pattern<'a>,
+}
+
+#[derive(Debug)]
+struct Pattern<'a> {
+    text: &'a str,
+    literal: bool,
+    insensitive: bool,
+}
+
+impl Request<'_> {
+    pub(super) fn root(&self) -> &str {
+        self.path.unwrap_or("/")
+    }
+
+    pub(super) fn permission(&self) -> PermissionRequest {
+        let mut question = PermissionRequest::new("files.search", self.root())
+            .detail(
+                "Scope",
+                "Read the named file regardless of filters, or search recursively except .git",
+            )
+            .detail(
+                if self.pattern.literal {
+                    "Literal text"
+                } else {
+                    "Regular expression"
+                },
+                self.pattern.text,
+            )
+            .detail("Ignore case", self.pattern.insensitive.to_string())
+            .detail("Multiline", self.multiline.to_string());
+        if let Some((pattern, _)) = &self.glob {
+            question = question.detail("Include glob", *pattern);
+        }
+        if let Some(extensions) = self.kind {
+            question = question.detail("Include extensions", extensions.join(", "));
+        }
+        question
+            .detail(
+                "Output",
+                match self.mode {
+                    Mode::Content => format!(
+                        "Matching lines with {} before and {} after",
+                        self.before, self.after
+                    ),
+                    Mode::Count => "Counts".to_owned(),
+                    Mode::FilesWithMatches => "Matching paths".to_owned(),
+                },
+            )
+            .detail("Skip entries", self.offset.to_string())
+            .detail(
+                "Maximum entries",
+                self.limit
+                    .map_or_else(|| "Unlimited".to_owned(), |n| n.to_string()),
+            )
+    }
 }
 
 /// The one key a call may pass that the schema does not declare: Cursor's
@@ -104,8 +161,14 @@ pub(super) fn parse<'a>(
         (0, 0)
     };
     let multiline = flag(args, "multiline");
-    let regex = compile(tool, pattern, args, multiline)?;
+    let pattern = Pattern {
+        text: pattern,
+        literal: flag(args, "literal"),
+        insensitive: flag(args, "-i"),
+    };
+    let regex = compile(tool, &pattern, multiline)?;
     Ok(Request {
+        pattern,
         path,
         glob,
         kind,
@@ -233,14 +296,15 @@ fn flag(args: &Value, name: &str) -> bool {
 /// Matching is case-sensitive unless `-i` is set, and `^` and `$` match at
 /// each line. With `multiline`, `.` also matches a line break and a line
 /// break is `\r\n` or `\n`. `literal` matches the pattern as plain text.
-fn compile(tool: &str, pattern: &str, args: &Value, multiline: bool) -> Result<Regex, ToolError> {
-    let source = if flag(args, "literal") {
+fn compile(tool: &str, options: &Pattern<'_>, multiline: bool) -> Result<Regex, ToolError> {
+    let pattern = options.text;
+    let source = if options.literal {
         regex::escape(pattern)
     } else {
         pattern.to_owned()
     };
     RegexBuilder::new(&source)
-        .case_insensitive(flag(args, "-i"))
+        .case_insensitive(options.insensitive)
         .multi_line(true)
         .dot_matches_new_line(multiline)
         .crlf(multiline)

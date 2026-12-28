@@ -111,7 +111,14 @@ async fn dispatch(
     source: &impl Source,
 ) -> Result<ToolOutput, ToolError> {
     match (caller, run(definitions, name, arguments, source).await) {
-        (Caller::Model, Err(error)) => Ok(ToolOutput::trusted(error.message().to_owned())),
+        (Caller::Model, Err(error))
+            if matches!(
+                error.kind(),
+                ToolErrorKind::Other | ToolErrorKind::InvalidArguments
+            ) =>
+        {
+            Ok(ToolOutput::trusted(error.message().to_owned()))
+        }
         (_, result) => result,
     }
 }

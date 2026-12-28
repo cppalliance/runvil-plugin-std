@@ -37,16 +37,20 @@ pub(super) fn parse<'a>(
         .and_then(Value::as_str)
         .unwrap_or_default();
     refuse_blank(tool, "target_directory", target)?;
-    let ignore = args
-        .get("ignore_globs")
-        .and_then(Value::as_array)
-        .map(|patterns| patterns.iter().filter_map(Value::as_str))
-        .into_iter()
-        .flatten()
+    let ignore = patterns(args)
         .map(|pattern| {
             Matcher::new(pattern)
                 .map_err(|error| make_invalid_pattern_error(tool, "ignore_globs", pattern, error))
         })
         .collect::<Result<Vec<_>, ToolError>>()?;
     Ok(Request { target, ignore })
+}
+
+/// The same ordered patterns for compilation and optional review.
+pub(super) fn patterns(args: &Value) -> impl Iterator<Item = &str> {
+    args.get("ignore_globs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
 }

@@ -1,9 +1,8 @@
 //! The search: walks the tree, reads each file, and gathers the entries
 //! the answer shows.
 //!
-//! [`find`] is a pure function of its [`Source`]: it reads no clock, keeps
-//! nothing between calls, and returns what it found without writing any
-//! text. It ends its step after every slice of entries its [`Limits`]
+//! [`find`] reports the number of files searched and ends its step
+//! after every slice of entries its [`Limits`]
 //! name, so the Host can abandon a running search between two steps.
 
 use runvil_plugin_sdk::{DirEntry, FileError, FileErrorKind, FileType, next_step};
@@ -97,7 +96,7 @@ pub(super) async fn find<S: Source>(
     request: &Request<'_>,
     limits: &Limits,
 ) -> Result<Found, String> {
-    let root = request.path.unwrap_or("/");
+    let root = request.root();
     let stat = match source.stat(root).await {
         Ok(stat) => stat,
         Err(error) if error.kind() == FileErrorKind::NotFound => return Err(missing_root(root)),
@@ -312,6 +311,7 @@ impl<S: Source> Search<'_, '_, S> {
     async fn pace(&mut self) {
         if self.since_entries >= self.limits.slice_entries {
             self.since_entries = 0;
+            self.source.progress(self.found.searched);
             next_step().await;
         }
     }

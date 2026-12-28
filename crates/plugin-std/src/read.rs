@@ -55,6 +55,24 @@ pub(crate) async fn call(
     args: &Value,
 ) -> Result<ToolOutput, ToolError> {
     let request = args::parse(definition, args)?;
+    source
+        .review(|| {
+            let start = match request.offset {
+                None | Some(0) => "1".to_owned(),
+                Some(n) if n < 0 => format!("{} from the end", n.unsigned_abs()),
+                Some(n) => n.to_string(),
+            };
+            runvil_plugin_sdk::PermissionRequest::new("files.read", request.path)
+                .detail("Access", "May read the entire file to select output lines")
+                .detail("First output line", start)
+                .detail(
+                    "Maximum lines",
+                    request
+                        .limit
+                        .map_or_else(|| "All remaining".to_owned(), |n| n.to_string()),
+                )
+        })
+        .await?;
     read_file(source, &definition.wire_name, &request, CHAR_CAP).await
 }
 

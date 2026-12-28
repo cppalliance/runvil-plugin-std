@@ -45,6 +45,7 @@ pub(crate) async fn call(
     args: &Value,
 ) -> Result<ToolOutput, ToolError> {
     let request = args::parse(definition, args)?;
+    source.review(|| request.permission()).await?;
     search(source, &definition.wire_name, &request, &Limits::default()).await
 }
 
